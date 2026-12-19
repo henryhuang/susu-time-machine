@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { storyInputSchema } from "@/lib/validators";
 import { createStory, listStories, serializeStory } from "@/server/stories";
 import { requireAdmin } from "@/server/auth";
+import { trySyncStoryShortLink } from "@/server/short-links";
 
 export async function GET(request: NextRequest) {
   await requireAdmin();
@@ -23,5 +24,6 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ message: parsed.error.issues[0]?.message || "表单数据不正确" }, { status: 400 });
   }
   const story = await createStory(parsed.data);
-  return NextResponse.json({ story: serializeStory(story) }, { status: 201 });
+  const shortUrl = await trySyncStoryShortLink(story);
+  return NextResponse.json({ story: serializeStory({ ...story, shortUrl }) }, { status: 201 });
 }

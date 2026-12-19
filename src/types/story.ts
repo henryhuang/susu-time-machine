@@ -13,6 +13,7 @@ export type StoryDTO = {
   content: string;
   location: string;
   coverImage: string | null;
+  shortUrl: string | null;
   storyDate: string;
   tags: string[];
   images: StoryImageDTO[];

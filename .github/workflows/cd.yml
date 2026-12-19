@@ -34,7 +34,7 @@ jobs:
           NEXT_TELEMETRY_DISABLED: '1'
       - name: Package app without database or credentials
         run: |
-          tar --exclude=.next/cache -czf "$RUNNER_TEMP/susu-time-machine.tar.gz" .next public prisma/schema.prisma prisma/migrations next.config.ts package.json package-lock.json deploy/install-dependencies.sh
+          tar --exclude=.next/cache -czf "$RUNNER_TEMP/susu-time-machine.tar.gz" .next public prisma/schema.prisma prisma/migrations next.config.ts package.json package-lock.json deploy/install-dependencies.sh scripts/backfill-story-short-links.ts src/lib/prisma.ts src/server/short-links.ts
           du -h "$RUNNER_TEMP/susu-time-machine.tar.gz"
       - name: Upload and activate release
         env:

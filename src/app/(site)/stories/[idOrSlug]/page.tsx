@@ -127,6 +127,7 @@ export default async function StoryDetailPage({ params }: { params: Promise<{ id
             summary={story.summary || `${story.title} - ${child.displayName}的成长故事`}
             imageUrl={shareImage}
             shareUrl={shareUrl}
+            shortUrl={story.shortUrl}
             className={styles.share}
           />
         </div>

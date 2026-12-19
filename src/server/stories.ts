@@ -13,6 +13,7 @@ export function serializeStory<T extends { tags: string; storyDate: Date; create
     content: string;
     location: string;
     coverImage: string | null;
+    shortUrl: string | null;
     images?: { id?: string; imageUrl: string; sortOrder: number; createdAt: Date }[];
   }
 ): StoryDTO {
@@ -24,6 +25,7 @@ export function serializeStory<T extends { tags: string; storyDate: Date; create
     content: story.content,
     location: story.location,
     coverImage: story.coverImage,
+    shortUrl: story.shortUrl,
     tags: parseTags(story.tags),
     images: story.images?.map((image) => ({
       id: image.id,
@@ -82,12 +84,9 @@ export async function listStories(options?: {
 }
 
 export async function getStory(idOrSlug: string) {
-  const story = await prisma.story.findFirst({
-    where: {
-      OR: [{ id: idOrSlug }, { slug: idOrSlug }]
-    },
-    include: { images: { orderBy: { sortOrder: "asc" } } }
-  });
+  const include = { images: { orderBy: { sortOrder: "asc" } } } as const;
+  const story = await prisma.story.findUnique({ where: { id: idOrSlug }, include })
+    ?? await prisma.story.findUnique({ where: { slug: idOrSlug }, include });
 
   return story ? serializeStory(story) : null;
 }

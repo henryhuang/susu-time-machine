@@ -64,3 +64,12 @@ restic restore latest --tag susu-media-daily --target "$restore_dir/photos" --ve
 先暂停写入和定时器，等待备份结束，停服务并另存现有数据目录。核实恢复库的迁移记录、
 故事、图片和用户记录后再替换。禁止混用新旧 SQLite 日志。确认属主为 susu-time-machine，
 目录权限 0700、数据库权限 0600，再启动服务和定时器。通过首页、故事接口和小程序核验。
+
+## 故事短链
+
+服务器 .env 中的 SHORT_LINK_API_URL 指向 http://127.0.0.1:9000，SHORT_LINK_API_TOKEN
+为独立服务令牌。ShortLink 只存令牌摘要。不要把令牌放入浏览器、Git 或构建变量。
+新增或编辑时补建缺失短链，失败不影响故事保存。微信卡片沿用原网址，复制和浏览器分享优先使用短链。
+首次上线单独执行已审核的 Prisma 迁移 20261206000000_add_story_short_url。
+补建命令为 npm run stories:short-links，须在当前发布目录以服务账号加载生产服务相同的环境文件后执行。
+只更新 shortUrl 为空的故事，不修改编辑时间。可安全重试，停用或冲突的映射需人工核对。

@@ -23,6 +23,7 @@ model Story {
   content    String
   location   String       @default("")
   coverImage String?
+  shortUrl   String?
   storyDate  DateTime
   tags       String       @default("[]")
   images     StoryImage[]
