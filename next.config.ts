@@ -1,6 +1,8 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  output: "standalone",
+  serverExternalPackages: ["cos-nodejs-sdk-v5", "sharp", "@prisma/client"],
   async headers() {
     return [
       {
