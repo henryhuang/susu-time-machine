@@ -9,7 +9,7 @@ WorkingDirectory=/opt/susu-time-machine/current
 EnvironmentFile=/app/susu-time-machine/.env
 EnvironmentFile=/etc/default/susu-time-machine
 ExecStartPre=/usr/bin/test -s /app/susu-time-machine/data/app.db
-ExecStart=/opt/susu-time-machine/runtime/bin/node node_modules/next/dist/bin/next start -H 127.0.0.1
+ExecStart=/usr/bin/env HOSTNAME=127.0.0.1 /opt/susu-time-machine/runtime/bin/node server.js
 Restart=on-failure
 RestartSec=5
 UMask=0077

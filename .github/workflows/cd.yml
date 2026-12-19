@@ -26,16 +26,8 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm run build
-        env:
-          DATABASE_URL: file:./ci.db
-          APP_URL: http://localhost:3000
-          AUTH_SECRET: ci-only-secret-value-with-at-least-32-chars
-          NEXT_TELEMETRY_DISABLED: '1'
-      - name: Package app without database or credentials
-        run: |
-          tar --exclude=.next/cache -czf "$RUNNER_TEMP/susu-time-machine.tar.gz" .next public prisma/schema.prisma prisma/migrations next.config.ts package.json package-lock.json deploy/install-dependencies.sh scripts/backfill-story-short-links.ts src/lib/prisma.ts src/server/short-links.ts
-          du -h "$RUNNER_TEMP/susu-time-machine.tar.gz"
+      - name: Build and verify isolated standalone release
+        run: bash deploy/build.sh
       - name: Upload and activate release
         env:
           SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}

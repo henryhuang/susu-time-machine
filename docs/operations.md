@@ -3,20 +3,30 @@
 ## 发布
 
 只有 main 推送和 main 的手动 CD 会发布。不要重跑旧 Docker 工作流。
-GitHub Actions 用 Node 22 构建，上传 Next.js 产物、public、Prisma 模型和迁移文件及依赖清单。
+GitHub Actions 在 Ubuntu x64 用 Node 22 构建。CI 和 CD 均执行 bash deploy/build.sh。
+先对全新临时 SQLite 库执行迁移，再构建、打包、解压到独立目录做 HTTP 测试。
+发布包包含 server.js、追踪依赖、.next、public、Prisma 模型和迁移、运行检查及短链补建入口。
+体积按解压目录的磁盘占用统计，超过 200 MiB 发出警告。运行期间的缓存另计。
+目标机需兼容构建机的 CPU、glibc、OpenSSL 与 Node 22。切换前以服务账号执行内存库查询、
+sharp JPEG/WebP 转码和 COS SDK 加载检查。失败时保留现有服务，先核对构建机和目标机的原生平台。
 需要 REMOTE_HOST、REMOTE_USER（部署脚本需要 root）、SSH_PRIVATE_KEY、SSH_KNOWN_HOSTS。
 已验证的 SSH 公钥行以 susu-time-machine-production 为主机别名。REMOTE_PORT 默认 22。
 APP_ENV_FILE 不再参与部署。
 
 - /opt/susu-time-machine/runtime 为独立 Node 22 安装，包含 npm。
-  业务账号 susu-time-machine 与编译账号 susu-build 分开。锁文件相同时复用依赖。
+  服务账号为 susu-time-machine。服务器无需安装或复制依赖。
 - /opt/susu-time-machine/current 指向 releases 中的活动版本。每次发布先校验并备份，
-  再切换链接和重启。健康检查失败时尝试回滚。保留当前版本、上一版和另外三版。
+  再切换链接和重启。检查 MainPID 的工作目录、故事 API 和首页，失败自动切回原目录并复查。
+  成功后只保留当前版和切换前的成功版。跳过软链接、非标准目录及仍有进程在用的目录。
+  失败残留的标准版本在下次成功后清理。
 - systemd 按顺序加载 /app/susu-time-machine/.env 和 /etc/default/susu-time-machine。
   后者来自 deploy/susu-time-machine.defaults。应用仅监听 127.0.0.1:5174。
   运行账号只需写数据目录和当前版本的 .next/cache。管理员、微信、COS、AI 配置留在服务器。
 - systemd 模板安装在 /etc/systemd/system，backup.sh 安装在 /opt/susu-time-machine/。
-  这些文件独立于应用发布。修改后需单独安装，执行 systemctl daemon-reload 并重启对应服务。
+  发布脚本自动写入 susu-time-machine.service.d/90-susu-standalone.conf 并 daemon-reload，
+  只覆盖启动命令。新包使用 node server.js 并固定 HOSTNAME=127.0.0.1，旧包仍走 next start。
+  首次发布前确认 current 指向正常运行的版本，且没有其他覆盖 ExecStart 的冲突配置。
+  基础单元与备份脚本独立于应用发布。修改后需单独安装，执行 systemctl daemon-reload 并重启对应服务。
 - 日常发布不执行 migrate、db push、seed 或补数据，Prisma 目录发生变化则停止。
   结构变更需独立评审，在副本上验证并规划回滚后另行发布。
 

@@ -13,11 +13,6 @@ env:
 jobs:
   verify:
     runs-on: ubuntu-latest
-    env:
-      DATABASE_URL: file:./ci.db
-      APP_URL: http://localhost:3000
-      AUTH_SECRET: ci-only-secret-value-with-at-least-32-chars
-
     steps:
       - name: Checkout
         uses: actions/checkout@v5
@@ -31,11 +26,5 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Prisma validate
-        run: npx prisma validate
-
-      - name: Prisma generate
-        run: npm run prisma:generate
-
-      - name: Build app
-        run: npm run build
+      - name: Build and verify isolated standalone release
+        run: bash deploy/build.sh
