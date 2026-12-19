@@ -74,6 +74,13 @@ export default async function AdminStoriesPage({
                 <div className="min-w-0">
                   <div className="font-bold">{story.title}</div>
                   {story.slug ? <div className="mt-0.5 text-xs text-peach-600">/{story.slug}</div> : null}
+                  {story.shortUrl ? (
+                    <a href={story.shortUrl} className="mt-1 block break-all text-xs text-peach-600 underline" target="_blank" rel="noreferrer">
+                      {story.shortUrl}
+                    </a>
+                  ) : process.env.SHORT_LINK_API_URL?.trim() ? (
+                    <p className="mt-1 text-xs text-susu-muted">短链待生成，保存故事可重试。</p>
+                  ) : null}
                   {story.summary ? <p className="mt-1 line-clamp-2 text-sm leading-6 text-susu-muted">{story.summary}</p> : null}
                   <p className="mt-2 text-xs text-susu-muted">
                     创建：{formatDate(story.createdAt)} · 更新：{formatDate(story.updatedAt)}

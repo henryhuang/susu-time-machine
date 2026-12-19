@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { storyInputSchema } from "@/lib/validators";
 import { requireAdmin } from "@/server/auth";
 import { getStory, serializeStory, updateStory } from "@/server/stories";
+import { trySyncStoryShortLink } from "@/server/short-links";
 
 export async function GET(_request: NextRequest, { params }: { params: Promise<{ idOrSlug: string }> }) {
   await requireAdmin();
@@ -30,7 +31,8 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
 
   try {
     const story = await updateStory(existing.id, parsed.data);
-    return NextResponse.json({ story: serializeStory(story) });
+    const shortUrl = await trySyncStoryShortLink(story);
+    return NextResponse.json({ story: serializeStory({ ...story, shortUrl }) });
   } catch {
     return NextResponse.json({ message: "保存失败" }, { status: 500 });
   }

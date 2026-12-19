@@ -1,0 +1,4 @@
+PORT=5174
+NODE_ENV=production
+NEXT_TELEMETRY_DISABLED=1
+DATABASE_URL=file:/app/susu-time-machine/data/app.db

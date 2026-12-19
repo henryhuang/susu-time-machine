@@ -10,6 +10,7 @@ type WechatShareButtonProps = {
   summary: string;
   imageUrl: string;
   shareUrl: string;
+  shortUrl?: string | null;
   className?: string;
 };
 
@@ -66,8 +67,9 @@ function loadWechatJsSdk() {
   });
 }
 
-export function WechatShareButton({ title, summary, imageUrl, shareUrl, className }: WechatShareButtonProps) {
+export function WechatShareButton({ title, summary, imageUrl, shareUrl, shortUrl, className }: WechatShareButtonProps) {
   const [state, setState] = useState<ShareState>("idle");
+  const copyUrl = shortUrl || shareUrl;
 
   useEffect(() => {
     if (!/MicroMessenger/i.test(navigator.userAgent)) return;
@@ -135,14 +137,12 @@ export function WechatShareButton({ title, summary, imageUrl, shareUrl, classNam
     return () => window.clearTimeout(timer);
   }, [state]);
 
-  async function copyCurrentUrl() {
-    const url = window.location.href;
-
+  async function copyStoryUrl() {
     try {
-      await navigator.clipboard.writeText(url);
+      await navigator.clipboard.writeText(copyUrl);
     } catch {
       const input = document.createElement("textarea");
-      input.value = url;
+      input.value = copyUrl;
       input.style.position = "fixed";
       input.style.opacity = "0";
       document.body.appendChild(input);
@@ -167,7 +167,7 @@ export function WechatShareButton({ title, summary, imageUrl, shareUrl, classNam
         await navigator.share({
           title,
           text: summary,
-          url: shareUrl
+          url: copyUrl
         });
         return;
       } catch (error) {
@@ -175,7 +175,7 @@ export function WechatShareButton({ title, summary, imageUrl, shareUrl, classNam
       }
     }
 
-    await copyCurrentUrl();
+    await copyStoryUrl();
   }
 
   return (
@@ -199,6 +199,9 @@ export function WechatShareButton({ title, summary, imageUrl, shareUrl, classNam
             <div className="mt-0.5 text-sm leading-6 text-susu-muted">
               {state === "copied" ? "打开微信，粘贴链接即可分享给朋友。" : "请点击微信右上角的“…”菜单，选择“发送给朋友”或“分享到朋友圈”。"}
             </div>
+            {state === "wechat" && shortUrl ? (
+              <button type="button" onClick={copyStoryUrl} className="mt-2 text-sm font-semibold text-[#377d2d] underline">复制短链接</button>
+            ) : null}
           </div>
           <button type="button" onClick={() => setState("idle")} className="p-1 text-susu-muted transition hover:text-susu-text" aria-label="关闭提示">
             <X className="h-4 w-4" />
