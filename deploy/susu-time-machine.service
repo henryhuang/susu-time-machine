@@ -1,0 +1,23 @@
+[Unit]
+Description=SuSu Time Machine
+After=network.target
+
+[Service]
+User=susu-time-machine
+Group=susu-time-machine
+WorkingDirectory=/opt/susu-time-machine/current
+EnvironmentFile=/app/susu-time-machine/.env
+EnvironmentFile=/etc/default/susu-time-machine
+ExecStartPre=/usr/bin/test -s /app/susu-time-machine/data/app.db
+ExecStart=/opt/susu-time-machine/runtime/bin/node node_modules/next/dist/bin/next start -H 127.0.0.1
+Restart=on-failure
+RestartSec=5
+UMask=0077
+PrivateTmp=true
+ProtectHome=true
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/app/susu-time-machine/data /opt/susu-time-machine/current/.next/cache
+
+[Install]
+WantedBy=multi-user.target

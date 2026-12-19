@@ -1,0 +1,10 @@
+[Unit]
+Description=Verified SQLite snapshot and encrypted offsite backup
+After=network-online.target
+
+[Service]
+Type=oneshot
+UMask=0077
+ExecStart=/bin/bash /opt/susu-time-machine/backup.sh daily
+Nice=10
+TimeoutStartSec=45min

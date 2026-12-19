@@ -1,0 +1,66 @@
+# 酥酥时光机运维
+
+## 发布
+
+只有 main 推送和 main 的手动 CD 会发布。不要重跑旧 Docker 工作流。
+GitHub Actions 用 Node 22 构建，上传 Next.js 产物、public、Prisma 模型和迁移文件及依赖清单。
+需要 REMOTE_HOST、REMOTE_USER（部署脚本需要 root）、SSH_PRIVATE_KEY、SSH_KNOWN_HOSTS。
+已验证的 SSH 公钥行以 susu-time-machine-production 为主机别名。REMOTE_PORT 默认 22。
+APP_ENV_FILE 不再参与部署。
+
+- /opt/susu-time-machine/runtime 为独立 Node 22 安装，包含 npm。
+  业务账号 susu-time-machine 与编译账号 susu-build 分开。锁文件相同时复用依赖。
+- /opt/susu-time-machine/current 指向 releases 中的活动版本。每次发布先校验并备份，
+  再切换链接和重启。健康检查失败时尝试回滚。保留当前版本、上一版和另外三版。
+- systemd 按顺序加载 /app/susu-time-machine/.env 和 /etc/default/susu-time-machine。
+  后者来自 deploy/susu-time-machine.defaults。应用仅监听 127.0.0.1:5174。
+  运行账号只需写数据目录和当前版本的 .next/cache。管理员、微信、COS、AI 配置留在服务器。
+- systemd 模板安装在 /etc/systemd/system，backup.sh 安装在 /opt/susu-time-machine/。
+  这些文件独立于应用发布。修改后需单独安装，执行 systemctl daemon-reload 并重启对应服务。
+- 日常发布不执行 migrate、db push、seed 或补数据，Prisma 目录发生变化则停止。
+  结构变更需独立评审，在副本上验证并规划回滚后另行发布。
+
+```bash
+systemctl status susu-time-machine
+journalctl -u susu-time-machine -n 50 --no-pager
+systemctl list-timers susu-time-machine-backup.timer
+systemctl start susu-time-machine-backup.service
+journalctl -u susu-time-machine-backup -n 30 --no-pager
+```
+
+## 备份与恢复
+
+每天北京时间 03:30 由 systemd timer 调度，停机错过时补跑。SQLite 在线快照通过完整性、
+外键和表检查后，与 .env 和 SHA-256 清单归档到 /var/backups/susu-time-machine。
+每日保留最近 90 份，发布前保留最近 30 份。包含敏感数据，仅 root 可访问。
+
+每日额外备份至独立的 restic 加密仓库，复用主机 /etc/server-config-backup/env 的凭据。
+数据库与媒体快照以 susu-daily 和 susu-media-daily 标签各自保留 180 天窗口。妥善异地保管 restic 密码和 COS 恢复凭据。
+初次迁移前的 pre-systemd 和 media-pre-systemd 快照分别包含数据库配置和当时引用的 COS 图片。
+图片清单 manifest.json 记录原 URL、备份文件、长度与 SHA-256。数据库备份本身不包含图片原件。
+
+每天数据库备份成功后，media.sh 从快照读取故事图片、封面和首页主图 URL，
+用独立账号 susu-media 调用 backup-media.cjs。只读取指定 COS 前缀。
+/var/lib/susu-media/media 由该账号独占，父目录归 root，组 susu-media 可遍历。
+按上传时生成的唯一 URL 增量下载，并复核本地 SHA-256。该策略假设新照片使用新链接，
+不捕获同名覆盖、未关联的对象和外部微信头像。源桶版本控制需要另行核实。
+media.sh 和 backup-media.cjs 安装在 /opt/susu-time-machine，后者需允许 susu-media 读取。
+请同时关注定时任务状态与日志，媒体任务失败时当天数据库备份仍然有效。
+
+在受信任的 root 会话中恢复到全新临时目录。不要把恢复目标设为生产目录。
+
+```bash
+umask 077
+source /etc/server-config-backup/env
+export RESTIC_REPOSITORY="${RESTIC_REPOSITORY%/}-susu-private-v1"
+restic snapshots
+restore_dir=$(mktemp -d)
+restic restore latest --tag susu-daily --target "$restore_dir" --verify
+restic restore latest --tag susu-media-daily --target "$restore_dir/photos" --verify
+(cd "$restore_dir" && sha256sum -c checksums && sqlite3 -readonly app.db 'PRAGMA integrity_check; PRAGMA foreign_key_check;')
+```
+
+应用异常优先切回旧程序，保留原数据库。仅在确认数据损坏且核对恢复点后才恢复数据。
+先暂停写入和定时器，等待备份结束，停服务并另存现有数据目录。核实恢复库的迁移记录、
+故事、图片和用户记录后再替换。禁止混用新旧 SQLite 日志。确认属主为 susu-time-machine，
+目录权限 0700、数据库权限 0600，再启动服务和定时器。通过首页、故事接口和小程序核验。

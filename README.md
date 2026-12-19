@@ -10,7 +10,7 @@
 - ORM：Prisma
 - 鉴权：单管理员账号，bcrypt 密码哈希，HTTP Only JWT Cookie
 - 图片：后台经服务端接口上传到腾讯云 COS，前端不暴露 SecretId / SecretKey
-- 部署：支持普通 Linux 服务器和 Docker
+- 部署：Linux、Node.js 22 与 systemd
 
 ## 项目目录结构
 
@@ -43,7 +43,7 @@
 │  ├─ server/
 │  └─ types/
 ├─ .env.example
-├─ Dockerfile
+├─ deploy/
 ├─ package.json
 └─ README.md
 ```
@@ -331,59 +331,10 @@ npm run dev
 - 前台：http://localhost:3000
 - 后台：http://localhost:3000/admin
 
-## Docker 部署示例
+## 生产部署
 
-推荐使用 Docker Compose。先准备环境变量：
-
-```bash
-cp .env.example .env
-mkdir -p ./data
-```
-
-生产环境可以使用仓库里的 `.env.prod` 模板：
-
-```bash
-cp .env.prod .env
-```
-
-复制后请先替换 `AUTH_SECRET`、`ADMIN_PASSWORD` 和腾讯云 COS 配置。`.env.prod` 已加入 `.gitignore`，不要提交真实生产密钥。
-
-Compose 默认把容器端数据库放在 `/app/data/app.db`，宿主机持久化目录是 `./data`。如果你想改容器内数据库路径，可以在 `.env` 里设置：
-
-```env
-DOCKER_DATABASE_URL="file:/app/data/app.db"
-APP_PORT=5174
-```
-
-启动服务：
-
-```bash
-docker compose up -d app
-```
-
-首次部署或更新 schema 时，执行迁移：
-
-```bash
-docker compose --profile tools run --rm migrate
-```
-
-初始化或重置管理员密码：
-
-```bash
-docker compose --profile tools run --rm admin-cli
-```
-
-服务器部署时 `docker-compose.yml` 默认使用本地镜像标签 `susu-time-machine:local`，不需要服务器目录里存在 `Dockerfile`。首次手动执行 tools 命令前，请确认已经成功完成过一次 GitHub Actions 部署：
-
-```bash
-docker images | grep susu-time-machine
-```
-
-查看日志：
-
-```bash
-docker compose logs -f app
-```
+Node.js 22 和 systemd 的部署、每日备份与恢复方法见 [运维说明](docs/operations.md)。
+生产数据库保留在 /app/susu-time-machine/data/app.db。发布包不包含生产配置、数据库和本地草稿。
 
 ## Nginx 反向代理
 
@@ -393,7 +344,7 @@ docker compose logs -f app
 nginx/susu-time-machine.conf
 ```
 
-默认反代到 Docker Compose 暴露的本机端口：
+默认反代到 应用监听的本机端口：
 
 ```text
 127.0.0.1:5174
@@ -416,80 +367,6 @@ www.your-domain.com
 
 这份配置只启用 HTTP，不包含 HTTPS 跳转和证书配置。如果后续要启用 HTTPS，再增加 `443 ssl` server 即可。
 
-也可以只用 Docker 命令手动运行：
-
-```bash
-docker build -t susu-time-machine .
-docker run -d \
-  --name susu-time-machine \
-  --env-file .env \
-  -e DATABASE_URL="file:/app/data/app.db" \
-  -p 5174:3000 \
-  -v "$PWD/data:/app/data" \
-  susu-time-machine
-```
-
-## GitHub Actions 部署
-
-已提供三个 workflow：
-
-- `.github/workflows/ci.yml`：PR 和分支 push 时执行 Prisma 校验、Prisma Client 生成和 Next 构建
-- `.github/workflows/cd.yml`：push 到 `main` / `dev` 或手动触发时，构建镜像并部署
-- `.github/workflows/deploy-only.yml`：不重新构建，只部署已有镜像标签
-
-部署流程针对国内服务器做了优化：GitHub Actions 会把 Docker 镜像保存成 `susu-time-machine-image.tar.gz`，通过 SSH/SCP 上传到服务器，然后在服务器执行 `docker load`。服务器不再直接 `docker pull ghcr.io/...`，避免阿里云访问 GHCR 过慢或超时。
-
-部署后服务器本地会有一个镜像标签：
-
-```text
-susu-time-machine:local
-```
-
-`docker-compose.yml` 默认使用这个本地镜像标签，因此服务器目录不需要 `Dockerfile`，也不会现场构建镜像。
-
-需要在 GitHub 仓库的 `Settings -> Secrets and variables -> Actions` 里配置：
-
-```text
-REMOTE_HOST
-REMOTE_USER
-SSH_PRIVATE_KEY
-APP_ENV_FILE
-```
-
-`APP_ENV_FILE` 是服务器上的 `.env` 完整内容，示例：
-
-```env
-DATABASE_URL="file:./dev.db"
-APP_URL="https://your-domain.com"
-APP_PORT=5174
-DOCKER_DATABASE_URL="file:/app/data/app.db"
-AUTH_SECRET="replace-with-at-least-32-random-characters"
-ADMIN_USERNAME="admin"
-ADMIN_PASSWORD="your-strong-password"
-BAIDU_ANALYTICS_ID="your-baidu-site-id"
-
-TENCENT_COS_SECRET_ID="xxx"
-TENCENT_COS_SECRET_KEY="xxx"
-TENCENT_COS_BUCKET="xxx"
-TENCENT_COS_REGION="ap-shanghai"
-TENCENT_COS_PUBLIC_BASE_URL="https://susu-img-wx.cnhalo.com"
-TENCENT_COS_UPLOAD_PREFIX="mini-app/user-susu"
-```
-
-部署目录默认是：
-
-```text
-/app/susu-time-machine
-```
-
-镜像默认推送到：
-
-```text
-ghcr.io/<github-owner>/susu-time-machine
-```
-
-`deploy-only.yml` 仍然支持选择已有镜像标签，但拉取 GHCR 的动作发生在 GitHub runner 上，不发生在阿里云服务器上。
-
 ## 初始化管理员的方法
 
 首版使用 Prisma seed 脚本初始化或更新单管理员：
@@ -503,7 +380,7 @@ ADMIN_USERNAME=admin ADMIN_PASSWORD='your-strong-password' npm run seed
 - 管理员不存在时创建
 - 管理员已存在时更新密码哈希
 
-服务器部署后同样可以运行同一条命令。请务必把 `.env` 中的 `ADMIN_PASSWORD` 改成强密码。
+生产部署不会运行 seed。请务必把 `.env` 中的 `ADMIN_PASSWORD` 改成强密码。
 
 ## 后续第二阶段优化建议
 
