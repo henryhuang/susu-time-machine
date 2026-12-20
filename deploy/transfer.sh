@@ -48,16 +48,25 @@ publish() {
     return
   fi
   log "Publishing $id to COS"
-  local stats response=$config/put-response
-  if stats=$(curl -q --silent --fail-with-body --proto '=https' --connect-timeout 20 \
-      --max-time 160 --retry 1 --retry-delay 10 --upload-file "$archive" \
+  local stats response=$config/put-response rc=0 bytes
+  bytes=$(stat -c %s "$archive")
+  # A single PUT restarts at byte zero. Only retry early transient failures.
+  # Stop if throughput stays below the rate required by the 160s deadline.
+  stats=$(curl -q --silent --fail-with-body --proto '=https' --connect-timeout 20 \
+      --max-time 160 --speed-limit "$((bytes / 160 + 1))" --speed-time 30 \
+      --retry 1 --retry-delay 10 --retry-max-time 25 --upload-file "$archive" \
       --write-out '%{http_code} %{size_upload} bytes at %{speed_upload} B/s' \
-      --output "$response" --config - < "$config/PUT") && [[ $stats == '200 '* ]]; then
+      --output "$response" --config - < "$config/PUT") || rc=$?
+  if (( rc == 0 )) && [[ $stats == '200 '* ]]; then
     log "COS upload HTTP $stats in ${SECONDS}s"
     echo "COS_PUBLISHED=1" >> "$GITHUB_ENV"
   else
-    cos_error "$response" || log "COS error details unavailable"
-    echo "::warning::$(date -u -Is) COS upload failed (HTTP ${stats:-unknown}) after ${SECONDS}s, using rsync"
+    if (( rc == 28 )); then
+      log "COS transfer timed out or stayed below the required upload rate"
+    elif [[ -s $response ]]; then
+      cos_error "$response" || log "COS error details unavailable"
+    fi
+    echo "::warning::$(date -u -Is) COS upload failed (curl exit $rc, HTTP ${stats:-unknown}) after ${SECONDS}s, using rsync"
   fi
   rm -f -- "$config/PUT" "$response"
 }

@@ -22,7 +22,15 @@ class Handler(http.server.BaseHTTPRequestHandler):
         pass  # Never print the signed query.
 
     def do_PUT(self):
-        assert self.rfile.read(int(self.headers["Content-Length"])) == payload
+        if self.server.slow:
+            self.send_response_only(100)
+            self.end_headers()
+        received = self.rfile.read(int(self.headers["Content-Length"]))
+        if self.server.slow:
+            assert 0 < len(received) < len(payload)
+            requests.append(("PUT", "interrupted"))
+            return
+        assert received == payload
         if self.server.deny:
             self.respond(403, self.server.error_body)
         else:
@@ -67,6 +75,7 @@ def test(root):
     server = http.server.HTTPServer(("127.0.0.1", 0), Handler)
     server.socket = context.wrap_socket(server.socket, server_side=True)
     server.deny = False
+    server.slow = False
     threading.Thread(target=server.serve_forever, daemon=True).start()
 
     # Mock only SSH. Route real curl to the local server with certificate validation.
@@ -77,6 +86,9 @@ exec bash -c "$*"
 """)
     (root / "bin/curl").write_text(f"""#!/bin/bash
 [[ $* != *q-signature* ]] || exit 1
+if [[ -f slow ]]; then
+  set -- "$@" --limit-rate 512 --speed-time 2 --retry-max-time 1
+fi
 exec {shutil.which('curl')} "$@" --noproxy '*' --cacert '{root}/cert' \\
   --connect-to '::127.0.0.1:{server.server_port}'
 """)
@@ -129,7 +141,14 @@ exec {shutil.which('curl')} "$@" --noproxy '*' --cacert '{root}/cert' \\
         assert requests[-1] == ("PUT", 403) and not (root / "env").exists()
         assert not (root / "susu-ssh/put-response").exists()
         (root / "susu-ssh/GET").unlink()
+    server.slow = True
+    (root / "slow").touch()
+    start = len(requests)
+    log = run("publish", **credentials)
+    assert "curl exit 28, HTTP 100" in log and "Code=Unknown" not in log
+    assert not (root / "env").exists()
     server.shutdown()
+    assert requests[start:] == [("PUT", "interrupted")]
     server.server_close()
 
 
