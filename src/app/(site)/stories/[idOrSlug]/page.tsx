@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowLeft, ArrowRight } from "lucide-react";
 import { notFound } from "next/navigation";
+import { StoryMiniCode } from "@/components/site/story-mini-code";
 import { ImagePreview } from "@/components/site/image-preview";
 import { WechatShareButton } from "@/components/site/wechat-share-button";
 import { formatAgeAtDate } from "@/lib/dates";
@@ -131,6 +132,7 @@ export default async function StoryDetailPage({ params }: { params: Promise<{ id
             className={styles.share}
           />
         </div>
+        <StoryMiniCode key={story.id} id={story.id} />
         {previous || next ? (
           <nav className={styles.neighbors} aria-label="相邻故事">
             {previous ? (
