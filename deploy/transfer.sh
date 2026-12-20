@@ -8,6 +8,32 @@ root=/opt/susu-time-machine/releases
 attempt=${UPLOAD_ATTEMPT:-0}
 log() { echo "$(date -u -Is) $*"; }
 
+# COS errors can echo signatures and request details. Never log the raw XML.
+cos_error() {
+  python3 - "$1" <<'PYTHON'
+import re
+import sys
+from xml.etree import ElementTree
+
+try:
+    with open(sys.argv[1], "rb") as response:
+        error = ElementTree.fromstring(response.read(16384))
+except (OSError, ValueError, LookupError, ElementTree.ParseError):
+    print("Code=Unknown")
+    sys.exit()
+
+code = error.findtext("Code")
+if code not in {"AccessDenied", "AccessForbidden", "InvalidAccessKeyId", "InvalidToken",
+                "SignatureDoesNotMatch", "RequestTimeTooSkewed", "ExpiredToken",
+                "NoSuchBucket", "InvalidArgument", "SlowDown", "InternalError"}:
+    code = "Unknown"
+print("Code=" + code)
+request = error.findtext("RequestId", "")
+if re.fullmatch(r"[a-zA-Z0-9_-]{8,128}", request):
+    print("RequestId=" + request)
+PYTHON
+}
+
 publish() {
   if [[ -z ${DEPLOY_COS_BUCKET:-}${DEPLOY_COS_REGION:-}${DEPLOY_COS_SECRET_ID:-}${DEPLOY_COS_SECRET_KEY:-} ]]; then
     log "COS not configured, using rsync"
@@ -22,17 +48,18 @@ publish() {
     return
   fi
   log "Publishing $id to COS"
-  local stats
-  if stats=$(curl -q --silent --fail --proto '=https' --connect-timeout 20 \
+  local stats response=$config/put-response
+  if stats=$(curl -q --silent --fail-with-body --proto '=https' --connect-timeout 20 \
       --max-time 160 --retry 1 --retry-delay 10 --upload-file "$archive" \
       --write-out '%{http_code} %{size_upload} bytes at %{speed_upload} B/s' \
-      --output /dev/null --config - < "$config/PUT") && [[ $stats == '200 '* ]]; then
+      --output "$response" --config - < "$config/PUT") && [[ $stats == '200 '* ]]; then
     log "COS upload HTTP $stats in ${SECONDS}s"
     echo "COS_PUBLISHED=1" >> "$GITHUB_ENV"
   else
+    cos_error "$response" || log "COS error details unavailable"
     echo "::warning::$(date -u -Is) COS upload failed (HTTP ${stats:-unknown}) after ${SECONDS}s, using rsync"
   fi
-  rm -f -- "$config/PUT"
+  rm -f -- "$config/PUT" "$response"
 }
 
 download() {
