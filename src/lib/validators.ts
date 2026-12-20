@@ -54,6 +54,7 @@ export const miniProgramAccessApplySchema = z
     openId: optionalProfileText,
     unionId: optionalProfileText,
     nickname: optionalProfileText,
+    applicationMessage: z.string().trim().max(120, "申请留言不能超过 120 个字").optional(),
     avatarUrl: optionalProfileUrl
   })
   .refine((value) => value.openId || value.unionId, {

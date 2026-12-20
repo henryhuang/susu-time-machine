@@ -13,6 +13,7 @@ export function serializeMiniProgramUser(user: MiniProgramUserRecord) {
     avatarUrl: user.avatarUrl,
     phone: user.phone,
     remark: user.remark,
+    applicationMessage: user.applicationMessage,
     allowed: user.allowed,
     source: user.source,
     lastCheckedAt: user.lastCheckedAt?.toISOString() ?? null,
@@ -35,7 +36,7 @@ function accessResponse(user: MiniProgramUserRecord) {
     permissions: user.allowed ? ["story:read"] : [],
     applicationStatus: getApplicationStatus(user),
     applicationSubmittedAt: user.applicationSubmittedAt?.toISOString() ?? null,
-    user: serializeMiniProgramUser(user)
+    user: { ...serializeMiniProgramUser(user), applicationMessage: undefined }
   };
 }
 
@@ -56,6 +57,7 @@ function identityData(input: MiniProgramAccessCheckInput | MiniProgramAccessAppl
 function applicationProfileData(input: MiniProgramAccessApplyInput) {
   return {
     ...identityData(input),
+    ...(input.applicationMessage ? { applicationMessage: input.applicationMessage } : {}),
     ...(input.nickname ? { nickname: input.nickname } : {}),
     ...(input.avatarUrl ? { avatarUrl: input.avatarUrl } : {})
   };
@@ -146,6 +148,7 @@ export async function listMiniProgramUsers(options?: {
       { openId: { contains: options.query } },
       { unionId: { contains: options.query } },
       { nickname: { contains: options.query } },
+      { applicationMessage: { contains: options.query } },
       { phone: { contains: options.query } },
       { remark: { contains: options.query } }
     ];

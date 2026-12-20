@@ -30,14 +30,14 @@ export default async function AdminMiniUsersPage({
         <div>
           <p className="font-semibold text-peach-600">小程序权限</p>
           <h1 className="mt-2 text-2xl font-extrabold">管理允许访问小程序的用户</h1>
-          <p className="mt-2 text-susu-muted">小程序通过公开权限检查接口上报 openId 或 unionId，后台在这里打开访问开关。</p>
+          <p className="mt-2 text-susu-muted">核对申请人的称呼和留言后再允许访问。留言由申请人填写，身份存疑时请先向本人确认。</p>
         </div>
 
         <form className="flex flex-wrap gap-3 rounded-lg border border-susu-line bg-white p-4 shadow-soft">
           <input
             name="q"
             defaultValue={params.q || ""}
-            placeholder="搜索 openid、昵称、备注"
+            placeholder="搜索昵称、申请留言、备注或 OpenID"
             className="h-10 min-w-64 rounded-lg border border-susu-line px-3 text-sm outline-none focus:border-peach-500"
           />
           <select name="allowed" defaultValue={params.allowed || ""} className="h-10 rounded-lg border border-susu-line bg-white px-3 text-sm outline-none focus:border-peach-500">

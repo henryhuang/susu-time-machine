@@ -18,6 +18,7 @@ type MiniProgramUser = {
   source: string;
   lastCheckedAt: string | null;
   applicationSubmittedAt: string | null;
+  applicationMessage: string | null;
   createdAt: string;
   updatedAt: string;
 };
@@ -215,6 +216,11 @@ export function MiniUserManager({ users }: { users: MiniProgramUser[] }) {
                           <span className="font-bold">{user.nickname || "未命名用户"}</span>
                           {user.remark ? <span className="rounded-md bg-peach-50 px-2 py-1 text-xs font-semibold text-peach-600">备注：{user.remark}</span> : null}
                         </div>
+                        {user.applicationMessage && (
+                          <p className="mt-2 whitespace-pre-wrap break-words rounded-md bg-peach-50 px-3 py-2 text-sm leading-6">
+                            <strong className="text-peach-600">申请留言：</strong>{user.applicationMessage}
+                          </p>
+                        )}
                         <div className="mt-2 grid gap-1 break-all text-xs leading-5 text-susu-muted">
                           <span>OpenID：{user.openId || "-"}</span>
                           <span>UnionID：{user.unionId || "-"}</span>

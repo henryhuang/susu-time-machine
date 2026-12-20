@@ -58,6 +58,7 @@ model MiniProgramUser {
   lastCheckedAt          DateTime?
   lastAllowedAt          DateTime?
   applicationSubmittedAt DateTime?
+  applicationMessage     String?
   createdAt              DateTime  @default(now())
   updatedAt              DateTime  @updatedAt
 
