@@ -8,6 +8,52 @@ root=/opt/susu-time-machine/releases
 attempt=${UPLOAD_ATTEMPT:-0}
 log() { echo "$(date -u -Is) $*"; }
 
+publish() {
+  if [[ -z ${DEPLOY_COS_BUCKET:-}${DEPLOY_COS_REGION:-}${DEPLOY_COS_SECRET_ID:-}${DEPLOY_COS_SECRET_KEY:-} ]]; then
+    log "COS not configured, using rsync"
+    return
+  fi
+  if (( DEPLOY_START + 48 * 60 - $(date +%s) < 900 )); then
+    log "Insufficient time for COS upload and download, using rsync"
+    return
+  fi
+  if ! node deploy/cos-release.cjs "$id"; then
+    echo "::warning::$(date -u -Is) COS configuration invalid, using rsync"
+    return
+  fi
+  log "Publishing $id to COS"
+  local stats
+  if stats=$(curl -q --silent --fail --proto '=https' --connect-timeout 20 \
+      --max-time 160 --retry 1 --retry-delay 10 --upload-file "$archive" \
+      --write-out '%{http_code} %{size_upload} bytes at %{speed_upload} B/s' \
+      --output /dev/null --config - < "$config/PUT") && [[ $stats == '200 '* ]]; then
+    log "COS upload HTTP $stats in ${SECONDS}s"
+    echo "COS_PUBLISHED=1" >> "$GITHUB_ENV"
+  else
+    echo "::warning::$(date -u -Is) COS upload failed (HTTP ${stats:-unknown}) after ${SECONDS}s, using rsync"
+  fi
+  rm -f -- "$config/PUT"
+}
+
+download() {
+  # Exclusive lock prevents a disconnected receiver racing a retry or rsync.
+  # Only the curl configuration travels on stdin. No signed URL in argv.
+  local stats rc
+  if stats=$(timeout -k 10 460 ssh -F "$config/config" production \
+      "umask 077 && test ! -L $root/$id.tar.gz.part && flock -w 20 $root/.deploy.lock \
+       curl -q --silent --fail --proto =https --connect-timeout 20 --max-time 400 \
+       --speed-limit 1024 --speed-time 120 --continue-at - --output $root/$id.tar.gz.part \
+       --write-out '%{http_code} %{size_download} bytes at %{speed_download} B/s' --config -" \
+       < "$config/GET"); then
+    log "COS download HTTP $stats"
+    [[ $stats == '200 '* || $stats == '206 '* ]]
+  else
+    rc=$?
+    log "COS download failed (HTTP ${stats:-unknown}, exit $rc)"
+    return "$rc"
+  fi
+}
+
 upload() {
   while (( attempt < 3 )); do
     if (( attempt )); then
@@ -17,8 +63,17 @@ upload() {
     attempt=$((attempt + 1))
     local remaining=$((DEPLOY_START + 48 * 60 - $(date +%s)))
     (( remaining > 0 )) || { log "Upload budget exhausted"; exit 1; }
-    log "Uploading $id attempt $attempt/3 (budget ${remaining}s)"
     local start=$SECONDS rc
+    if [[ ${COS_PUBLISHED:-} == 1 ]] && (( attempt <= 2 && remaining >= 470 )); then
+      log "Downloading $id from COS attempt $attempt/3"
+      if download; then
+        log "Downloaded in $((SECONDS - start))s"
+        return
+      fi
+      log "COS attempt $attempt/3 failed after $((SECONDS - start))s"
+      continue
+    fi
+    log "Uploading $id via rsync attempt $attempt/3 (budget ${remaining}s)"
     # Shared with other uploads, exclusive against promotion, pruning and activation.
     if timeout -k 10 "$remaining" rsync --partial --append-verify --info=progress2 \
         --timeout=180 --no-compress --outbuf=L \
@@ -69,6 +124,7 @@ SSH
     log "Checking SSH and rsync"
     remote 90 60 prepare
     ;;
+  publish) publish ;;
   upload)
     upload
     echo "UPLOAD_ATTEMPT=$attempt" >> "$GITHUB_ENV"
