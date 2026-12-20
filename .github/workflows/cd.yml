@@ -16,8 +16,10 @@ jobs:
   deploy:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 60
     steps:
+      - name: Record deployment start
+        run: echo "DEPLOY_START=$(date +%s)" >> "$GITHUB_ENV"
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
@@ -26,25 +28,32 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - name: Build and verify isolated standalone release
-        run: bash deploy/build.sh
-      - name: Upload and activate release
+      - name: Build and verify standalone release
+        run: |
+          bash deploy/build.sh
+          archive="$RUNNER_TEMP/susu-time-machine.tar.gz"
+          digest=$(sha256sum "$archive")
+          echo "RELEASE_SHA256=${digest%% *}" >> "$GITHUB_ENV"
+          echo "$(date -u -Is) Release $(stat -c %s "$archive") bytes SHA256=${digest%% *}"
+      - name: Prepare SSH connection
+        timeout-minutes: 2
         env:
           SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
           SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
           REMOTE_PORT: ${{ secrets.REMOTE_PORT || '22' }}
           REMOTE_HOST: ${{ secrets.REMOTE_HOST }}
           REMOTE_USER: ${{ secrets.REMOTE_USER }}
+        run: bash deploy/transfer.sh prepare
+      - name: Upload release package
+        run: bash deploy/transfer.sh upload
+      - name: Verify remote release package
+        run: bash deploy/transfer.sh verify
+      - name: Activate release
+        timeout-minutes: 11
+        run: bash deploy/transfer.sh activate
+      - name: Cleanup deployment credentials
+        if: always()
+        timeout-minutes: 1
         run: |
-          set -euo pipefail
-          umask 077
-          key="$RUNNER_TEMP/susu-time-machine-key"
-          hosts="$RUNNER_TEMP/susu-time-machine-hosts"
-          trap 'rm -f "$key" "$hosts"' EXIT
-          printf '%s\n' "$SSH_PRIVATE_KEY" > "$key"
-          printf '%s\n' "$SSH_KNOWN_HOSTS" > "$hosts"
-          opts=(-i "$key" -o "Port=$REMOTE_PORT" -o HostKeyAlias=susu-time-machine-production -o BatchMode=yes -o ConnectTimeout=20 -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$hosts")
-          target="$REMOTE_USER@$REMOTE_HOST"
-          release="$GITHUB_SHA-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
-          scp "${opts[@]}" "$RUNNER_TEMP/susu-time-machine.tar.gz" "$target:/opt/susu-time-machine/releases/$release.tar.gz"
-          ssh "${opts[@]}" "$target" bash -s -- "$release" < deploy/release.sh
+          rm -rf -- "$RUNNER_TEMP/susu-ssh"
+          echo "$(date -u -Is) Deployment elapsed $(( $(date +%s) - DEPLOY_START ))s"
