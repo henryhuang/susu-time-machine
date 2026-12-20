@@ -29,5 +29,8 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Test COS release download and fallback
+        run: python3 deploy/test-cos.py
+
       - name: Build and verify isolated standalone release
         run: bash deploy/build.sh

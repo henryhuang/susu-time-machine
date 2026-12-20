@@ -44,7 +44,15 @@ jobs:
           REMOTE_HOST: ${{ secrets.REMOTE_HOST }}
           REMOTE_USER: ${{ secrets.REMOTE_USER }}
         run: bash deploy/transfer.sh prepare
-      - name: Upload release package
+      - name: Publish release package to Tencent COS
+        timeout-minutes: 7
+        env:
+          DEPLOY_COS_BUCKET: ${{ vars.DEPLOY_COS_BUCKET }}
+          DEPLOY_COS_REGION: ${{ vars.DEPLOY_COS_REGION }}
+          DEPLOY_COS_SECRET_ID: ${{ secrets.DEPLOY_COS_SECRET_ID }}
+          DEPLOY_COS_SECRET_KEY: ${{ secrets.DEPLOY_COS_SECRET_KEY }}
+        run: bash deploy/transfer.sh publish
+      - name: Download release on server or transfer via rsync
         run: bash deploy/transfer.sh upload
       - name: Verify remote release package
         run: bash deploy/transfer.sh verify
