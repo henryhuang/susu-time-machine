@@ -8,11 +8,18 @@ async function check() {
   const image = sharp({ create: { width: 4, height: 4, channels: 3, background: "white" } });
   await image.clone().jpeg().toBuffer();
   await image.webp().toBuffer();
-  const db = new PrismaClient({ datasourceUrl: "file::memory:" });
+  // Prisma can resolve file::memory: relative to its read-only schema directory.
+  const fs = require("node:fs");
+  const dir = fs.mkdtempSync(require("node:path").join(require("node:os").tmpdir(), "susu-check-"));
   try {
-    assert.equal((await db.$queryRawUnsafe("SELECT 1 AS ok"))[0].ok, 1n);
+    const db = new PrismaClient({ datasourceUrl: `file:${dir}/check.db` });
+    try {
+      assert.equal((await db.$queryRawUnsafe("SELECT 1 AS ok"))[0].ok, 1n);
+    } finally {
+      await db.$disconnect();
+    }
   } finally {
-    await db.$disconnect();
+    fs.rmSync(dir, { recursive: true, force: true });
   }
 }
 check().catch(error => { console.error(error); process.exitCode = 1; });

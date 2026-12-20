@@ -17,6 +17,9 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v5
 
+      - name: Test release transfer and rollback
+        run: bash deploy/test-release.sh
+
       - name: Setup Node
         uses: actions/setup-node@v5
         with:
