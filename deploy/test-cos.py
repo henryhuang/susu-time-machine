@@ -23,7 +23,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
     def do_PUT(self):
         assert self.rfile.read(int(self.headers["Content-Length"])) == payload
-        self.respond(403 if self.server.deny else 200)
+        if self.server.deny:
+            self.respond(403, self.server.error_body)
+        else:
+            self.respond(200)
 
     def do_GET(self):
         if self.server.deny:
@@ -91,6 +94,7 @@ exec {shutil.which('curl')} "$@" --noproxy '*' --cacert '{root}/cert' \\
         assert all(token not in log for token in ["q-signature", "test-key", "test-id"])
         print(log, end="")
         result.check_returncode()
+        return log
 
     run("publish")
     assert not (root / "env").exists()
@@ -112,8 +116,19 @@ exec {shutil.which('curl')} "$@" --noproxy '*' --cacert '{root}/cert' \\
     assert Path(str(archive) + ".part").read_bytes() == payload
     (root / "susu-ssh/GET").unlink()
     (root / "env").unlink()
-    run("publish", **credentials)
-    assert requests[-1] == ("PUT", 403) and not (root / "env").exists()
+    for body, expected in [
+        (b"<Error><Code>AccessDenied</Code><Message>test-key</Message>"
+         b"<RequestId>test_123456</RequestId></Error>", "Code=AccessDenied\nRequestId=test_123456"),
+        (b"<Error><Code>SignatureDoesNotMatch</Code><StringToSign>q-signature</StringToSign>"
+         b"</Error>", "Code=SignatureDoesNotMatch"),
+        (b"<Error><Code>test-key</Code></Error>", "Code=Unknown"),
+        (b"test-key", "Code=Unknown"),
+    ]:
+        server.error_body = body
+        assert expected in run("publish", **credentials)
+        assert requests[-1] == ("PUT", 403) and not (root / "env").exists()
+        assert not (root / "susu-ssh/put-response").exists()
+        (root / "susu-ssh/GET").unlink()
     server.shutdown()
     server.server_close()
 
