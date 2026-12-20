@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Linux only. Run the actual sender and receiver locally with a simulated SSH transport.
 set -euo pipefail
-tmp=$(mktemp -d)
+tmp=$(realpath "$(mktemp -d)")
 trap 'rm -rf -- "$tmp"' EXIT
 export RUNNER_TEMP=$tmp GITHUB_ENV=$tmp/env GITHUB_RUN_ID=7 GITHUB_RUN_ATTEMPT=1
 export GITHUB_SHA DEPLOY_START RELEASE_SHA256
@@ -11,7 +11,8 @@ export PATH="$tmp/bin:$PATH"
 mkdir -p "$tmp"/{bin,deploy,releases,proc/123,app/{.next/static,public,prisma}}
 for script in transfer release; do
   sed -e "s|/opt/susu-time-machine|$tmp|g;s|/etc/systemd|$tmp/systemd|g;s|/proc/|$tmp/proc/|g" \
-      -e 's/ -o susu-time-machine / /;s/sleep ".*attempt.*"/sleep 0/;s/flock -w 20/flock -w 1/;s/SECONDS + 60/SECONDS + 2/' \
+      -e 's/ -o susu-time-machine / /;s/sleep ".*attempt.*"/sleep 0/;' \
+      -e 's/--partial/--stats --no-human-readable --partial/;s/flock -w 20/flock -w 1/;s/SECONDS + 60/SECONDS + 2/' \
       "deploy/$script.sh" > "$tmp/deploy/$script.sh"
 done
 cd "$tmp"
@@ -25,7 +26,16 @@ if [[ $1 == flock* ]]; then
   if [[ -f offline ]]; then exit 255; fi
   if [[ -f interrupt ]]; then
     rm interrupt
-    head -c 400000 | bash -c "$*" || true
+    # Forward the protocol handshake immediately, then cut the data stream.
+    python3 -c '
+import os
+remaining = 400000
+while remaining:
+    chunk = os.read(0, min(remaining, 4096))
+    if not chunk:
+        break
+    remaining -= os.write(1, chunk)
+' | bash -c "$*" || true
     stat -c %s "$RUNNER_TEMP"/releases/*.part > partial-size
     exit 255
   fi
@@ -62,12 +72,24 @@ package() {
 run() { bash deploy/transfer.sh "$1"; }
 reject() { if run "$1"; then echo "Unexpected success: $1"; exit 1; fi; }
 package
+# Simulate old receiver ctimes without changing the system clock.
+touch "$old.tar.gz.part" "$old.tar.gz" releases/unmanaged.tar.gz.part
+ln -s "$tmp/app/server.js" "releases/$GITHUB_SHA-6-2.tar.gz.part"
+printf '#!/bin/bash\necho 0\n' > bin/stat
+chmod +x bin/stat
 REMOTE_HOST=localhost REMOTE_USER=root REMOTE_PORT=22 SSH_PRIVATE_KEY=test SSH_KNOWN_HOSTS=test run prepare
+rm bin/stat
+[[ ! -e $old.tar.gz.part && ! -e $old.tar.gz && -e releases/unmanaged.tar.gz.part ]]
+[[ -L releases/$GITHUB_SHA-6-2.tar.gz.part ]]
+rm releases/unmanaged.tar.gz.part "releases/$GITHUB_SHA-6-2.tar.gz.part"
 first=releases/$GITHUB_SHA-7-1
 touch interrupt
-run upload
+LC_ALL=C run upload | tee upload.log
 grep -qx UPLOAD_ATTEMPT=2 env
 (( $(cat partial-size) > 0 && $(cat partial-size) < 2000000 ))
+sent=$(awk '/Total bytes sent:/ {print $NF}' upload.log)
+[[ $sent =~ ^[0-9]+$ ]]
+(( sent > 0 && sent < 1900000 ))
 cmp susu-time-machine.tar.gz "$first.tar.gz.part"
 # Same-size corruption: skip on append, then recover with the one remaining attempt.
 printf x | dd of="$first.tar.gz.part" conv=notrunc status=none

@@ -7,8 +7,11 @@ cd "$work"
 unset NODE_PATH
 export NODE_ENV=production HOSTNAME=127.0.0.1 PORT=15174 NEXT_TELEMETRY_DISABLED=1
 # The production service account cannot write alongside the generated schema.
-chmod a-w node_modules/.prisma/client
-node check-runtime.cjs
+(
+  chmod a-w node_modules/.prisma/client
+  trap 'chmod u+w node_modules/.prisma/client' EXIT
+  node check-runtime.cjs
+)
 SHORT_LINK_API_URL=http://127.0.0.1:9000 SHORT_LINK_API_TOKEN=ci node backfill.cjs
 node server.js &
 pid=$!
