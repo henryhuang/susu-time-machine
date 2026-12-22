@@ -388,3 +388,18 @@
     scroll-behavior: auto;
   }
 }
+
+.gallery + .gallery {
+  margin-top: clamp(40px, 6vw, 88px);
+}
+
+.groupIntro {
+  display: grid;
+  gap: 10px;
+  overflow-wrap: anywhere;
+}
+
+.groupIntro h2 {
+  font-size: clamp(22px, 3vw, 34px);
+  font-weight: 600;
+}

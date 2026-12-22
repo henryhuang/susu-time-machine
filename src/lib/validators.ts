@@ -1,5 +1,13 @@
 import { z } from "zod";
 
+export const storyGroupSchema = z.object({
+  id: z.string().trim().min(1).max(100),
+  title: z.string().trim().max(80).default(""),
+  description: z.string().trim().default(""),
+  date: z.string().date("分组日期无效").or(z.literal("")).default(""),
+  location: z.string().trim().max(120).default("")
+});
+
 export const storyInputSchema = z.object({
   title: z.string().min(1, "请填写标题").max(80, "标题不要超过 80 个字"),
   slug: z
@@ -14,14 +22,24 @@ export const storyInputSchema = z.object({
   storyDate: z.string().min(1, "请选择故事日期"),
   tags: z.array(z.string()).default([]),
   coverImage: z.string().url("封面图地址不正确").or(z.literal("")).optional(),
+  groups: z.array(storyGroupSchema).default([]),
   images: z
     .array(
       z.object({
+        groupId: z.string().trim().min(1).nullish(),
         imageUrl: z.string().url(),
         sortOrder: z.number().int().min(0).default(0)
       })
     )
     .default([])
+}).superRefine(({ groups, images }, ctx) => {
+  const ids = new Set(groups.map(group => group.id));
+  if (ids.size !== groups.length) {
+    ctx.addIssue({ code: "custom", path: ["groups"], message: "分组 ID 重复" });
+  }
+  if (images.some(image => image.groupId && !ids.has(image.groupId))) {
+    ctx.addIssue({ code: "custom", path: ["images"], message: "照片所属分组不存在" });
+  }
 });
 
 export type StoryInput = z.infer<typeof storyInputSchema>;

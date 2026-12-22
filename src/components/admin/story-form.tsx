@@ -21,7 +21,7 @@ export function StoryForm({
 }) {
   const router = useRouter();
   const initialImages = useMemo<EditableImage[]>(
-    () => story?.images.map((image, index) => ({ imageUrl: image.imageUrl, sortOrder: image.sortOrder ?? index })) || [],
+    () => story?.images.map((image, index) => ({ groupId: image.groupId, imageUrl: image.imageUrl, sortOrder: image.sortOrder ?? index })) || [],
     [story]
   );
   const [title, setTitle] = useState(story?.title || "");
@@ -32,6 +32,8 @@ export function StoryForm({
   const [storyDate, setStoryDate] = useState(story ? inputDate(story.storyDate) : inputDate(new Date()));
   const [tags, setTags] = useState(story?.tags.join("，") || "");
   const [coverImage, setCoverImage] = useState(story?.coverImage || "");
+  const [groups, setGroups] = useState(story?.groups ?? []);
+  const [uploading, setUploading] = useState(false);
   const [images, setImages] = useState(initialImages);
   const [aiPrompt, setAiPrompt] = useState("");
   const [error, setError] = useState("");
@@ -47,6 +49,7 @@ export function StoryForm({
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (uploading || saving) return;
     setSaving(true);
     setError("");
     const payload = {
@@ -57,6 +60,7 @@ export function StoryForm({
       location,
       storyDate,
       tags: tags.split(/[,，]/).map((tag) => tag.trim()).filter(Boolean),
+      groups,
       coverImage,
       images
     };
@@ -146,7 +150,7 @@ export function StoryForm({
             <p className="text-sm text-susu-muted">会根据标题、摘要、日期、地点、标签和已有正文生成，不会自动保存。</p>
           </div>
         </section>
-        <UploadWidget images={images} coverImage={coverImage} onImagesChange={setImages} onCoverChange={setCoverImage} />
+        <UploadWidget groups={groups} onGroupsChange={setGroups} uploading={uploading} setUploading={setUploading} images={images} coverImage={coverImage} onImagesChange={setImages} onCoverChange={setCoverImage} />
         </div>
         <aside className="grid content-start gap-5">
           <section className="grid gap-4 rounded-lg border border-susu-line bg-white p-4 shadow-card">
@@ -180,7 +184,7 @@ export function StoryForm({
               </div>
               <div className="mt-2 break-all text-xs">{coverImage || "上传图片后可设置封面"}</div>
             </div>
-            <Button variant="primary" disabled={saving}>
+            <Button variant="primary" disabled={saving || uploading}>
               {saving ? "保存中..." : story ? "保存修改" : "发布故事"}
             </Button>
           </section>

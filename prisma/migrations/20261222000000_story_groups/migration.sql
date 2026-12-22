@@ -1,0 +1,2 @@
+ALTER TABLE "Story" ADD COLUMN "groups" JSONB NOT NULL DEFAULT '[]';
+ALTER TABLE "StoryImage" ADD COLUMN "groupId" TEXT;

@@ -26,6 +26,7 @@ model Story {
   shortUrl   String?
   storyDate  DateTime
   tags       String       @default("[]")
+  groups     Json         @default("[]")
   images     StoryImage[]
   createdAt  DateTime     @default(now())
   updatedAt  DateTime     @updatedAt
@@ -37,6 +38,7 @@ model Story {
 model StoryImage {
   id        String   @id @default(cuid())
   storyId   String
+  groupId   String?
   imageUrl  String
   sortOrder Int      @default(0)
   createdAt DateTime @default(now())

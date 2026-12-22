@@ -1,4 +1,9 @@
+import type { StoryInput } from "@/lib/validators";
+
+export type StoryGroup = StoryInput["groups"][number];
+
 export type StoryImageDTO = {
+  groupId?: string | null;
   id?: string;
   imageUrl: string;
   sortOrder: number;
@@ -16,6 +21,7 @@ export type StoryDTO = {
   shortUrl: string | null;
   storyDate: string;
   tags: string[];
+  groups: StoryGroup[];
   images: StoryImageDTO[];
   createdAt: string;
   updatedAt: string;

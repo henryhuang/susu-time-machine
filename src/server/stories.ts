@@ -1,7 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { parseTags, normalizeTags } from "@/lib/tags";
-import { StoryInput } from "@/lib/validators";
+import { storyGroupSchema, type StoryInput } from "@/lib/validators";
 import { StoryDTO } from "@/types/story";
 
 export function serializeStory<T extends { tags: string; storyDate: Date; createdAt: Date; updatedAt: Date }>(
@@ -14,7 +14,8 @@ export function serializeStory<T extends { tags: string; storyDate: Date; create
     location: string;
     coverImage: string | null;
     shortUrl: string | null;
-    images?: { id?: string; imageUrl: string; sortOrder: number; createdAt: Date }[];
+    groups: Prisma.JsonValue;
+    images?: { groupId: string | null; id?: string; imageUrl: string; sortOrder: number; createdAt: Date }[];
   }
 ): StoryDTO {
   return {
@@ -27,8 +28,10 @@ export function serializeStory<T extends { tags: string; storyDate: Date; create
     coverImage: story.coverImage,
     shortUrl: story.shortUrl,
     tags: parseTags(story.tags),
+    groups: storyGroupSchema.array().parse(story.groups),
     images: story.images?.map((image) => ({
       id: image.id,
+      groupId: image.groupId,
       imageUrl: image.imageUrl,
       sortOrder: image.sortOrder,
       createdAt: image.createdAt.toISOString()
@@ -120,9 +123,11 @@ export async function createStory(input: StoryInput) {
       location: input.location,
       storyDate: new Date(input.storyDate),
       coverImage: input.coverImage || input.images[0]?.imageUrl || null,
+      groups: input.groups,
       tags: normalizeTags(input.tags),
       images: {
         create: input.images.map((image, index) => ({
+          groupId: image.groupId,
           imageUrl: image.imageUrl,
           sortOrder: image.sortOrder ?? index
         }))
@@ -145,9 +150,11 @@ export async function updateStory(id: string, input: StoryInput) {
         location: input.location,
         storyDate: new Date(input.storyDate),
         coverImage: input.coverImage || input.images[0]?.imageUrl || null,
+        groups: input.groups,
         tags: normalizeTags(input.tags),
         images: {
           create: input.images.map((image, index) => ({
+            groupId: image.groupId,
             imageUrl: image.imageUrl,
             sortOrder: image.sortOrder ?? index
           }))

@@ -8,6 +8,7 @@ import { WechatShareButton } from "@/components/site/wechat-share-button";
 import { formatAgeAtDate } from "@/lib/dates";
 import { getChildProfile } from "@/lib/child-profile";
 import { getImageUrl } from "@/lib/images";
+import { storyGallery } from "@/lib/story-gallery";
 import { storyHref } from "@/lib/links";
 import { absoluteUrl, getRequestSiteUrl } from "@/lib/site";
 import { getStory, getStoryNeighbors } from "@/server/stories";
@@ -84,12 +85,7 @@ export default async function StoryDetailPage({ params }: { params: Promise<{ id
   const [year, month] = date.split("-");
   const age = child.birthday ? formatAgeAtDate(child.birthday, date).replace(/\d+天$/, "") : "";
   const summary = story.summary.trim();
-  const cover = story.coverImage?.trim();
-  const photos = story.images.map((image) => image.imageUrl.trim()).filter(Boolean);
-  // A cover chosen from the story keeps its original position in the preview sequence.
-  const matchingCover = cover ? photos.indexOf(cover) : -1;
-  const heroIndex = cover ? Math.max(0, matchingCover) : -1;
-  if (cover && matchingCover === -1) photos.unshift(cover);
+  const gallery = storyGallery(story);
 
   return (
     <main className={`${home.main} ${styles.main}`}>
@@ -110,7 +106,7 @@ export default async function StoryDetailPage({ params }: { params: Promise<{ id
           </ul>
           {summary && summary !== story.title.trim() ? <p className={styles.summary}>{story.summary}</p> : null}
         </header>
-        <ImagePreview key={story.id} photos={photos} heroIndex={heroIndex} title={story.title}>
+        <ImagePreview key={story.id} {...gallery} title={story.title}>
           {paragraphs.length > 0 ? (
             <div className={styles.body}>
               {paragraphs.map((paragraph, index) => <p key={index}>{paragraph}</p>)}

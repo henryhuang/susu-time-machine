@@ -408,7 +408,16 @@ HTTP 状态码：
 小程序端可以按下面的 TypeScript 类型建模：
 
 ```ts
+export type StoryGroup = {
+  id: string;
+  title: string;
+  description: string;
+  date: string;
+  location: string;
+};
+
 export type StoryImage = {
+  groupId?: string | null;
   id?: string;
   imageUrl: string;
   sortOrder: number;
@@ -424,6 +433,7 @@ export type Story = {
   coverImage: string | null;
   storyDate: string;
   tags: string[];
+  groups?: StoryGroup[];
   images: StoryImage[];
   createdAt: string;
   updatedAt: string;
@@ -496,7 +506,8 @@ https://susu-img-wx.cnhalo.com/mini-app/user-susu/2026/04/xxx.jpg
 
 - `coverImage` 可能为 `null`，小程序端要准备默认占位图
 - `images` 可能为空数组
-- 按 `sortOrder` 升序展示图片
+- 先展示未分组照片，再按 `groups` 数组顺序展示非空分组。照片通过 `groupId` 关联组的 `id`，缺失或为 `null` 时视为未分组。每组内按 `sortOrder` 升序排列
+- 分组日期使用 `YYYY-MM-DD`，标题、描述、日期和地点留空时省略显示。已分组的封面仍在组内展示
 - 点击图片时使用 `wx.previewImage`
 
 微信小程序需要在后台配置合法域名：

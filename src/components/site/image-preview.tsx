@@ -2,6 +2,7 @@
 
 import { ArrowLeft, ArrowRight, X } from "lucide-react";
 import { useRef, useState, type ReactNode } from "react";
+import type { StoryGroup } from "@/types/story";
 import styles from "@/app/(site)/stories/[idOrSlug]/story-detail.module.css";
 
 const photoSizes = {
@@ -83,17 +84,7 @@ function PreviewPhoto({ src, alt }: { src: string; alt: string }) {
 const sequence = ["asymmetric", "trio", "pair", "single"] as const;
 const rowSizes = { asymmetric: 2, trio: 3, pair: 2, single: 1 };
 
-export function ImagePreview({ photos, heroIndex, title, children }: {
-  photos: string[];
-  heroIndex: number;
-  title: string;
-  children: ReactNode;
-}) {
-  const [active, setActive] = useState<number | null>(null);
-  const dialog = useRef<HTMLDialogElement>(null);
-  const opener = useRef<HTMLButtonElement | null>(null);
-  const touchStart = useRef<{ x: number; y: number } | null>(null);
-  const indexes = photos.map((_, index) => index).filter((index) => index !== heroIndex);
+function photoRows(indexes: number[]) {
   const rows: { layout: keyof typeof rowSizes; indexes: number[] }[] = [];
 
   for (let start = 0; start < indexes.length;) {
@@ -106,6 +97,20 @@ export function ImagePreview({ photos, heroIndex, title, children }: {
     start = end;
   }
 
+  return rows;
+}
+
+export function ImagePreview({ sections, photos, heroIndex, title, children }: {
+  sections: { group: StoryGroup | null; indexes: number[] }[];
+  photos: string[];
+  heroIndex: number;
+  title: string;
+  children: ReactNode;
+}) {
+  const [active, setActive] = useState<number | null>(null);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const opener = useRef<HTMLButtonElement | null>(null);
+  const touchStart = useRef<{ x: number; y: number } | null>(null);
   function alt(index: number) {
     return index === heroIndex ? `《${title}》的封面照片` : `《${title}》的第 ${index + 1} 张照片`;
   }
@@ -126,17 +131,29 @@ export function ImagePreview({ photos, heroIndex, title, children }: {
         <Photo src={photos[heroIndex]} alt={alt(heroIndex)} layout="hero" onOpen={(button) => show(heroIndex, button)} />
       ) : null}
       {children}
-      {rows.length ? (
-        <div className={styles.gallery} role="group" aria-label="故事照片">
-          {rows.map(({ layout, indexes: row }) => (
-            <div key={row[0]} className={`${styles.row} ${styles[layout]}`}>
-              {row.map((index) => (
-                <Photo key={index} src={photos[index]} alt={alt(index)} layout={layout} onOpen={(button) => show(index, button)} />
-              ))}
-            </div>
-          ))}
-        </div>
-      ) : null}
+      {sections.map(({ group, indexes }) => {
+        const rows = photoRows(group ? indexes : indexes.filter(index => index !== heroIndex));
+        if (!rows.length) return null;
+        const metadata = [group?.date?.replaceAll("-", "."), group?.location].filter(Boolean).join(" · ");
+        return (
+          <div key={group?.id ?? ""} className={styles.gallery} role="group" aria-label={group?.title || "故事照片"}>
+            {group && (group.title || metadata || group.description) && (
+              <div className={styles.groupIntro}>
+                {group.title && <h2>{group.title}</h2>}
+                {metadata && <p className="text-sm text-susu-muted">{metadata}</p>}
+                {group.description && <p className="whitespace-pre-wrap leading-loose">{group.description}</p>}
+              </div>
+            )}
+            {rows.map(({ layout, indexes: row }) => (
+              <div key={row[0]} className={`${styles.row} ${styles[layout]}`}>
+                {row.map((index) => (
+                  <Photo key={index} src={photos[index]} alt={alt(index)} layout={layout} onOpen={(button) => show(index, button)} />
+                ))}
+              </div>
+            ))}
+          </div>
+        );
+      })}
       {photos.length ? (
         <dialog
           ref={dialog}
