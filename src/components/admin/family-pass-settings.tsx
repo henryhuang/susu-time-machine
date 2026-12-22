@@ -65,7 +65,7 @@ export function FamilyPassSettings({ minutes }: { minutes: number }) {
   return (
     <section className="rounded-lg border border-susu-line bg-white p-4 shadow-soft">
       <h2 className="text-lg font-bold">亲友口令 <span className="ml-2 text-sm text-peach-600">{!current ? (error ? "状态未知" : "读取中…") : current.enabled ? "已开启" : "已关闭"}</span></h2>
-      <p className="mt-1 text-sm leading-6">持有口令的亲友无需申请，即可完整浏览故事和相册。每次有效 {minutes} 分钟，到期后可再次输入。</p>
+      <p className="mt-1 text-sm leading-6">亲友提交申请后，可在待审核页面输入口令，完整浏览故事和相册。每次有效 {minutes} 分钟，到期后可再次输入。</p>
       {current?.enabled && (
         <div className="mt-3 rounded-lg bg-peach-50 px-3 py-2 text-sm">
           {current.password ? <>当前口令 <strong className="ml-2 break-all font-mono text-base select-all">{current.password}</strong></>

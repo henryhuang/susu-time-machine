@@ -60,6 +60,10 @@ export async function setFamilyPass(password: string | null) {
 const attempts = new Map<string, { until: number; count: number }>();
 
 export async function redeemFamilyPass(openId: string, password: string) {
+  const applicant = await prisma.miniProgramUser.findUnique({
+    where: { openId }, select: { applicationSubmittedAt: true, allowed: true }
+  });
+  if (!applicant?.applicationSubmittedAt || applicant.allowed) return "not_pending";
   const hash = await passwordHash();
   if (!hash) return null;
   const now = Date.now();
@@ -76,6 +80,10 @@ export async function redeemFamilyPass(openId: string, password: string) {
   return prisma.$transaction(async tx => {
     const config = await tx.siteConfig.findUnique({ where: { key } });
     if (config?.value !== hash) return null;
+    const pending = await tx.miniProgramUser.findFirst({
+      where: { openId, applicationSubmittedAt: { not: null }, allowed: false }, select: { id: true }
+    });
+    if (!pending) return "not_pending";
     const grantKey = familyGrantKey(openId);
     const expiresAt = new Date(Date.now() + minutes * 60_000).toISOString();
     const value = JSON.stringify({ expiresAt, tokenHash: digest(token) });

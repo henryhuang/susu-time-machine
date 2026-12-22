@@ -33,24 +33,24 @@ function getApplicationStatus(user: MiniProgramUserRecord) {
 }
 
 async function accessResponse(user: MiniProgramUserRecord, familyToken?: string) {
-  if (!user.allowed && user.openId && familyToken) {
-    const grant = await prisma.siteConfig.findUnique({ where: { key: familyGrantKey(user.openId) } });
+  const pendingOpenId = !user.allowed && user.applicationSubmittedAt ? user.openId : null;
+  if (pendingOpenId && familyToken) {
+    const grant = await prisma.siteConfig.findUnique({ where: { key: familyGrantKey(pendingOpenId) } });
     const expiresAt = familyDeadline(grant?.value, familyToken);
     const remainingMs = expiresAt ? Date.parse(expiresAt) - Date.now() : 0;
     if (remainingMs > 0) {
       return {
-        allowed: true, accessMode: "family", permissions: ["story:read"], remainingMs,
+        allowed: true, familyPassEnabled: true, accessMode: "family", permissions: ["story:read"], remainingMs,
         applicationStatus: getApplicationStatus(user)
       };
     }
   }
-  const pendingOpenId = !user.allowed && user.applicationSubmittedAt ? user.openId : null;
   const trial = pendingOpenId ? await prisma.siteConfig.findUnique({ where: { key: storyTrialKey(pendingOpenId) } }) : null;
   const remainingMs = trial ? Math.max(0, Date.parse(trial.value) - Date.now()) : 0;
   const allowed = user.allowed || remainingMs > 0;
   return {
     allowed,
-    ...(!allowed ? { familyPassEnabled: await familyPassEnabled() } : {}),
+    familyPassEnabled: pendingOpenId ? await familyPassEnabled() : false,
     ...(pendingOpenId && !trial ? { trialMinutes: await storyTrialMinutes() } : {}),
     ...(trial ? { trialExpiresAt: trial.value } : {}),
     ...(remainingMs ? { accessMode: "trial", remainingMs } : {}),
