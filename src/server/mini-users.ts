@@ -1,3 +1,4 @@
+import { familyDeadline, familyGrantKey, familyPassEnabled } from "@/server/family-pass";
 import { storyTrialKey, storyTrialMinutes } from "@/server/mini-access";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
@@ -31,13 +32,25 @@ function getApplicationStatus(user: MiniProgramUserRecord) {
   return "not_applied" as const;
 }
 
-async function accessResponse(user: MiniProgramUserRecord) {
+async function accessResponse(user: MiniProgramUserRecord, familyToken?: string) {
+  if (!user.allowed && user.openId && familyToken) {
+    const grant = await prisma.siteConfig.findUnique({ where: { key: familyGrantKey(user.openId) } });
+    const expiresAt = familyDeadline(grant?.value, familyToken);
+    const remainingMs = expiresAt ? Date.parse(expiresAt) - Date.now() : 0;
+    if (remainingMs > 0) {
+      return {
+        allowed: true, accessMode: "family", permissions: ["story:read"], remainingMs,
+        applicationStatus: getApplicationStatus(user)
+      };
+    }
+  }
   const pendingOpenId = !user.allowed && user.applicationSubmittedAt ? user.openId : null;
   const trial = pendingOpenId ? await prisma.siteConfig.findUnique({ where: { key: storyTrialKey(pendingOpenId) } }) : null;
   const remainingMs = trial ? Math.max(0, Date.parse(trial.value) - Date.now()) : 0;
   const allowed = user.allowed || remainingMs > 0;
   return {
     allowed,
+    ...(!allowed ? { familyPassEnabled: await familyPassEnabled() } : {}),
     ...(pendingOpenId && !trial ? { trialMinutes: await storyTrialMinutes() } : {}),
     ...(trial ? { trialExpiresAt: trial.value } : {}),
     ...(remainingMs ? { accessMode: "trial", remainingMs } : {}),
@@ -98,7 +111,7 @@ function editableProfileData(input: MiniProgramUserInput) {
   };
 }
 
-export async function checkMiniProgramAccess(input: MiniProgramAccessCheckInput) {
+export async function checkMiniProgramAccess(input: MiniProgramAccessCheckInput, familyToken?: string) {
   const now = new Date();
   const existing = await prisma.miniProgramUser.findFirst({
     where: { OR: identityWhere(input) }
@@ -122,7 +135,7 @@ export async function checkMiniProgramAccess(input: MiniProgramAccessCheckInput)
         }
       });
 
-  return accessResponse(user);
+  return accessResponse(user, familyToken);
 }
 
 export async function applyMiniProgramAccess(input: MiniProgramAccessApplyInput) {
@@ -189,7 +202,7 @@ export async function listMiniProgramUsers(options?: {
     prisma.miniProgramUser.count({ where })
   ]);
 
-  const keys = items.flatMap(user => user.openId ? [storyTrialKey(user.openId)] : []);
+  const keys = items.flatMap(user => user.openId ? [storyTrialKey(user.openId), familyGrantKey(user.openId)] : []);
   const trials = await prisma.siteConfig.findMany({
     where: { key: { in: keys } }, select: { key: true, value: true }
   });
@@ -198,6 +211,7 @@ export async function listMiniProgramUsers(options?: {
   return {
     items: items.map(user => ({
       ...serializeMiniProgramUser(user),
+      familyExpiresAt: user.openId ? familyDeadline(deadlines.get(familyGrantKey(user.openId))) : null,
       trialExpiresAt: user.openId ? deadlines.get(storyTrialKey(user.openId)) ?? null : null
     })),
     page,
@@ -222,6 +236,7 @@ export async function updateMiniProgramUser(id: string, input: MiniProgramUserIn
   return prisma.$transaction(async tx => {
     const previous = await tx.miniProgramUser.findUniqueOrThrow({ where: { id } });
     if (previous.allowed && !input.allowed && previous.openId) {
+      await tx.siteConfig.deleteMany({ where: { key: familyGrantKey(previous.openId) } });
       const now = new Date().toISOString();
       await tx.siteConfig.updateMany({
         where: { key: storyTrialKey(previous.openId), value: { gt: now } }, data: { value: now }

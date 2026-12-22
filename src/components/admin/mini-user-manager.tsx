@@ -20,6 +20,7 @@ type MiniProgramUser = {
   applicationSubmittedAt: string | null;
   applicationMessage: string | null;
   trialExpiresAt: string | null;
+  familyExpiresAt: string | null;
   createdAt: string;
   updatedAt: string;
 };
@@ -275,6 +276,11 @@ export function MiniUserManager({ users, defaultMinutes }: { users: MiniProgramU
                     </>
                   )}
                 </div>
+                {!editing && user.familyExpiresAt && (
+                  <div className="col-span-full rounded-lg bg-amber-50 px-3 py-2 text-sm">
+                    <strong>亲友口令</strong>　截止至 <time dateTime={user.familyExpiresAt}>{beijingTime.format(new Date(user.familyExpiresAt))}</time>（北京时间）
+                  </div>
+                )}
                 {!editing && (user.trialExpiresAt || (applicationStatus === "pending" && user.openId)) && (
                   <TrialControls key={user.openId} user={user} defaultMinutes={defaultMinutes} />
                 )}

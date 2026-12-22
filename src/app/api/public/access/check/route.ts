@@ -14,6 +14,8 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(openStoryAccess(), { headers: { "Cache-Control": "no-store" } });
   }
 
-  const result = await checkMiniProgramAccess(parsed.data);
+  const token = typeof body.familyToken === "string" && /^[a-f0-9]{64}$/.test(body.familyToken)
+    ? body.familyToken : undefined;
+  const result = await checkMiniProgramAccess(parsed.data, token);
   return NextResponse.json(result);
 }
