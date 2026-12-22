@@ -20,5 +20,10 @@ export function storyGallery(story: Pick<StoryDTO, "images" | "groups" | "coverI
     photos.push(...urls);
     return { group, indexes: urls.map((_, i) => start + i) };
   });
-  return { photos, sections, heroIndex: cover ? photos.indexOf(cover) : -1 };
+  const heroIndex = cover ? photos.indexOf(cover) : -1;
+  // The cover is already shown above the gallery. Count only visible photos in “更多”.
+  const visible = sections.map(section => section.group ? section : {
+    ...section, indexes: section.indexes.filter(index => index !== heroIndex)
+  }).filter(section => section.indexes.length > 0);
+  return { photos, sections: visible, heroIndex };
 }

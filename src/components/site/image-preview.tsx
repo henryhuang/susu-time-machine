@@ -129,14 +129,14 @@ function GroupNavigation({ sections }: { sections: GallerySection[] }) {
     }
   }, [current]);
 
-  if (!sections.some(({ group, indexes }) => group && indexes.length)) return null;
+  if (!sections.length) return null;
   return (
     <nav ref={nav} className={styles.groupNav} aria-label="照片分组">
-      {sections.map(({ group, indexes }, i) => group && indexes.length ? (
-        <a key={group.id} href={`#photos-${i}`} aria-current={current === `photos-${i}` ? "location" : undefined}>
-          {group.title || group.date || `分组 ${i + 1}`}<small>{indexes.length} 张</small>
+      {sections.map(({ group, indexes }, i) => (
+        <a key={group?.id ?? ""} href={`#photos-${i}`} aria-current={current === `photos-${i}` ? "location" : undefined}>
+          {group ? group.title || group.date || `分组 ${i + 1}` : "更多"}<small>{indexes.length} 张</small>
         </a>
-      ) : null)}
+      ))}
     </nav>
   );
 }
@@ -174,16 +174,16 @@ export function ImagePreview({ sections, photos, heroIndex, title, children }: {
       {children}
       <GroupNavigation sections={sections} />
       {sections.map(({ group, indexes }, i) => {
-        const rows = photoRows(group ? indexes : indexes.filter(index => index !== heroIndex));
-        if (!rows.length) return null;
+        const rows = photoRows(indexes);
+        const heading = group ? group.title : "更多";
         const metadata = [group?.date?.replaceAll("-", "."), group?.location].filter(Boolean).join(" · ");
         return (
-          <div key={group?.id ?? ""} id={`photos-${i}`} className={styles.gallery} role="group" aria-label={group?.title || "故事照片"}>
-            {group && (group.title || metadata || group.description) && (
+          <div key={group?.id ?? ""} id={`photos-${i}`} className={styles.gallery} role="group" aria-label={heading || "故事照片"}>
+            {(heading || metadata || group?.description) && (
               <div className={styles.groupIntro}>
-                {group.title && <h2>{group.title}</h2>}
+                {heading && <h2>{heading}</h2>}
                 {metadata && <p className="text-sm text-susu-muted">{metadata}</p>}
-                {group.description && <p className="whitespace-pre-wrap leading-loose">{group.description}</p>}
+                {group?.description && <p className="whitespace-pre-wrap leading-loose">{group.description}</p>}
               </div>
             )}
             {rows.map(({ layout, indexes: row }) => (

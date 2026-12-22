@@ -35,3 +35,11 @@ test('拒绝重复分组、无效日期和不存在的分组引用', () => {
     { groups: [park], images: [photo(1, 'home')] }
   ]) assert.equal(storyInputSchema.safeParse({ ...story, ...fields }).success, false)
 })
+
+test('更多仅计入正文可见的照片，空组和仅含封面的更多都隐藏', () => {
+  const coverImage = photo(1).imageUrl
+  const gallery = (...extras) => storyGallery({ groups: [park], coverImage, images: [photo(1), ...extras] })
+  assert.deepEqual(gallery().sections, [])
+  assert.deepEqual(gallery(photo(2, 'park')).sections, [{ group: park, indexes: [0] }])
+  assert.deepEqual(gallery(photo(2)).sections, [{ group: null, indexes: [1] }])
+})
