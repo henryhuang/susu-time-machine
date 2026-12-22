@@ -1,7 +1,7 @@
 "use client";
 
 import { ArrowLeft, ArrowRight, X } from "lucide-react";
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { StoryGroup } from "@/types/story";
 import styles from "@/app/(site)/stories/[idOrSlug]/story-detail.module.css";
 
@@ -100,8 +100,49 @@ function photoRows(indexes: number[]) {
   return rows;
 }
 
+type GallerySection = { group: StoryGroup | null; indexes: number[] };
+
+function GroupNavigation({ sections }: { sections: GallerySection[] }) {
+  const nav = useRef<HTMLElement>(null);
+  const [current, setCurrent] = useState("");
+
+  useEffect(() => {
+    if (!nav.current || !("IntersectionObserver" in window)) return;
+    const targets = sections.map((_, i) => document.getElementById(`photos-${i}`));
+    const line = nav.current.offsetHeight + 16;
+    const observer = new IntersectionObserver(() => {
+      const target = targets.find(el => el && el.getBoundingClientRect().bottom > line);
+      setCurrent(target?.id ?? "");
+    }, { rootMargin: `-${line}px 0px 0px` });
+    targets.forEach(el => { if (el) observer.observe(el); });
+    return () => observer.disconnect();
+  }, [sections]);
+
+  useEffect(() => {
+    const list = nav.current;
+    const link = list?.querySelector('[aria-current="location"]');
+    if (!list || !link) return;
+    const { left, right } = link.getBoundingClientRect();
+    const bounds = list.getBoundingClientRect();
+    if (left < bounds.left || right > bounds.right) {
+      list.scrollLeft += (left + right - bounds.left - bounds.right) / 2;
+    }
+  }, [current]);
+
+  if (!sections.some(({ group, indexes }) => group && indexes.length)) return null;
+  return (
+    <nav ref={nav} className={styles.groupNav} aria-label="照片分组">
+      {sections.map(({ group, indexes }, i) => group && indexes.length ? (
+        <a key={group.id} href={`#photos-${i}`} aria-current={current === `photos-${i}` ? "location" : undefined}>
+          {group.title || group.date || `分组 ${i + 1}`}<small>{indexes.length} 张</small>
+        </a>
+      ) : null)}
+    </nav>
+  );
+}
+
 export function ImagePreview({ sections, photos, heroIndex, title, children }: {
-  sections: { group: StoryGroup | null; indexes: number[] }[];
+  sections: GallerySection[];
   photos: string[];
   heroIndex: number;
   title: string;
@@ -131,12 +172,13 @@ export function ImagePreview({ sections, photos, heroIndex, title, children }: {
         <Photo src={photos[heroIndex]} alt={alt(heroIndex)} layout="hero" onOpen={(button) => show(heroIndex, button)} />
       ) : null}
       {children}
-      {sections.map(({ group, indexes }) => {
+      <GroupNavigation sections={sections} />
+      {sections.map(({ group, indexes }, i) => {
         const rows = photoRows(group ? indexes : indexes.filter(index => index !== heroIndex));
         if (!rows.length) return null;
         const metadata = [group?.date?.replaceAll("-", "."), group?.location].filter(Boolean).join(" · ");
         return (
-          <div key={group?.id ?? ""} className={styles.gallery} role="group" aria-label={group?.title || "故事照片"}>
+          <div key={group?.id ?? ""} id={`photos-${i}`} className={styles.gallery} role="group" aria-label={group?.title || "故事照片"}>
             {group && (group.title || metadata || group.description) && (
               <div className={styles.groupIntro}>
                 {group.title && <h2>{group.title}</h2>}
