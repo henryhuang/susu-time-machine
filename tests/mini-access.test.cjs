@@ -40,6 +40,38 @@ test("免权限仅限故事，保留已批准、待审批和个人资产权限�
     assert.equal((await post(check, { openId: "pending" })).applicationStatus, "pending");
     assert.equal((await post(check, { openId: "family" })).allowed, true);
     assert.equal((await post(check, { openId: "visitor" })).allowed, false);
+    const { startStoryTrial } = require("../src/server/mini-users.ts");
+    const { storyTrialKey, setStoryTrialMinutes } = require("../src/server/mini-access.ts");
+    assert.equal((await startStoryTrial("visitor")).allowed, false);
+    assert.equal((await post(check, pending)).trialMinutes, 60);
+    await setStoryTrialMinutes(25);
+    assert.equal((await post(apply, pending)).trialMinutes, 25);
+    const { POST: trial } = require("../src/app/api/public/access/trial/route.ts");
+    process.env.WECHAT_MINI_APP_ID = "test";
+    process.env.WECHAT_MINI_APP_SECRET = "test";
+    t.mock.method(global, "fetch", async () => Response.json({ openid: "pending" }));
+    const { POST: application } = require("../src/app/api/public/access/application/route.ts");
+    assert.ok((await post(application, { openId: "pending" })).message);
+    const readApplication = () => post(application, { code: "login", openId: "visitor" });
+    assert.deepEqual(await readApplication(), { application: { nickname: "小姨", applicationMessage: "请核对" } });
+    assert.equal((await post(check, pending)).user.applicationMessage, undefined);
+    await post(apply, { ...pending, nickname: "大姨", applicationMessage: "" });
+    assert.deepEqual(await readApplication(), { application: { nickname: "大姨", applicationMessage: null } });
+    assert.ok((await post(trial, { openId: "pending" })).message);
+    const [first, retry] = await Promise.all([post(trial, { code: "login", openId: "visitor" }), startStoryTrial("pending")]);
+    assert.equal(first.accessMode, "trial");
+    assert.equal(first.applicationStatus, "pending");
+    assert.equal(first.trialExpiresAt, retry.trialExpiresAt);
+    assert.ok(first.remainingMs <= 1500000 && first.remainingMs > 1490000);
+    assert.equal(await isPersonalAssetOpenIdAuthorized("pending"), false);
+    await setStoryTrialMinutes(60);
+    assert.equal((await post(check, pending)).trialExpiresAt, first.trialExpiresAt);
+    await prisma.siteConfig.update({ where: { key: storyTrialKey("pending") }, data: { value: new Date(0).toISOString() } });
+    assert.equal((await post(apply, pending)).trialMinutes, undefined);
+    assert.equal((await startStoryTrial("pending")).allowed, false);
+    await prisma.miniProgramUser.update({ where: { openId: "pending" }, data: { allowed: true } });
+    assert.equal((await post(check, pending)).applicationStatus, "approved");
+    assert.equal((await readApplication()).application, null);
   } finally {
     await prisma.$disconnect();
   }

@@ -1,3 +1,4 @@
+import { storyTrialKey, storyTrialMinutes } from "@/server/mini-access";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { MiniProgramAccessApplyInput, MiniProgramAccessCheckInput, MiniProgramUserInput } from "@/lib/validators";
@@ -30,14 +31,38 @@ function getApplicationStatus(user: MiniProgramUserRecord) {
   return "not_applied" as const;
 }
 
-function accessResponse(user: MiniProgramUserRecord) {
+async function accessResponse(user: MiniProgramUserRecord) {
+  const pendingOpenId = !user.allowed && user.applicationSubmittedAt ? user.openId : null;
+  const trial = pendingOpenId ? await prisma.siteConfig.findUnique({ where: { key: storyTrialKey(pendingOpenId) } }) : null;
+  const remainingMs = trial ? Math.max(0, Date.parse(trial.value) - Date.now()) : 0;
+  const allowed = user.allowed || remainingMs > 0;
   return {
-    allowed: user.allowed,
-    permissions: user.allowed ? ["story:read"] : [],
+    allowed,
+    ...(pendingOpenId && !trial ? { trialMinutes: await storyTrialMinutes() } : {}),
+    ...(trial ? { trialExpiresAt: trial.value } : {}),
+    ...(remainingMs ? { accessMode: "trial", remainingMs } : {}),
+    permissions: allowed ? ["story:read"] : [],
     applicationStatus: getApplicationStatus(user),
     applicationSubmittedAt: user.applicationSubmittedAt?.toISOString() ?? null,
     user: { ...serializeMiniProgramUser(user), applicationMessage: undefined }
   };
+}
+
+export async function startStoryTrial(openId: string) {
+  const minutes = await storyTrialMinutes();
+  const user = await prisma.$transaction(async tx => {
+    const applicant = await tx.miniProgramUser.findUnique({ where: { openId } });
+    if (applicant?.applicationSubmittedAt && !applicant.allowed) {
+      // A retry, including after expiry, must never move the original deadline.
+      const key = storyTrialKey(openId);
+      await tx.siteConfig.upsert({
+        where: { key }, update: {},
+        create: { key, value: new Date(Date.now() + minutes * 60_000).toISOString() }
+      });
+    }
+    return applicant;
+  });
+  return user ? accessResponse(user) : { allowed: false, permissions: [], applicationStatus: "not_applied" };
 }
 
 function identityWhere(input: { openId?: string; unionId?: string }) {
@@ -57,7 +82,7 @@ function identityData(input: MiniProgramAccessCheckInput | MiniProgramAccessAppl
 function applicationProfileData(input: MiniProgramAccessApplyInput) {
   return {
     ...identityData(input),
-    ...(input.applicationMessage ? { applicationMessage: input.applicationMessage } : {}),
+    ...(input.applicationMessage !== undefined ? { applicationMessage: input.applicationMessage || null } : {}),
     ...(input.nickname ? { nickname: input.nickname } : {}),
     ...(input.avatarUrl ? { avatarUrl: input.avatarUrl } : {})
   };
@@ -185,12 +210,21 @@ export async function createMiniProgramUser(input: MiniProgramUserInput) {
 }
 
 export async function updateMiniProgramUser(id: string, input: MiniProgramUserInput) {
-  return prisma.miniProgramUser.update({
-    where: { id },
-    data: {
-      ...editableProfileData(input),
-      remark: input.remark,
-      allowed: input.allowed
+  return prisma.$transaction(async tx => {
+    const previous = await tx.miniProgramUser.findUniqueOrThrow({ where: { id } });
+    if (previous.allowed && !input.allowed && previous.openId) {
+      const now = new Date().toISOString();
+      await tx.siteConfig.updateMany({
+        where: { key: storyTrialKey(previous.openId), value: { gt: now } }, data: { value: now }
+      });
     }
+    return tx.miniProgramUser.update({
+      where: { id },
+      data: {
+        ...editableProfileData(input),
+        remark: input.remark,
+        allowed: input.allowed
+      }
+    });
   });
 }

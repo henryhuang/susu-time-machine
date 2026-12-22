@@ -1,5 +1,5 @@
 import { MiniAccessSwitch } from "@/components/admin/mini-access-switch";
-import { isStoryAccessOpen } from "@/server/mini-access";
+import { isStoryAccessOpen, storyTrialMinutes } from "@/server/mini-access";
 import Link from "next/link";
 import { ProtectedAdmin } from "@/components/admin/protected-admin";
 import { MiniUserManager } from "@/components/admin/mini-user-manager";
@@ -16,9 +16,10 @@ export default async function AdminMiniUsersPage({
   const params = await searchParams;
   const page = Number(params.page || "1");
   const allowed = params.allowed === "true" ? true : params.allowed === "false" ? false : undefined;
-  const [users, open] = await Promise.all([
+  const [users, open, minutes] = await Promise.all([
     listMiniProgramUsers({ page, pageSize: 20, query: params.q, allowed }),
-    isStoryAccessOpen()
+    isStoryAccessOpen(),
+    storyTrialMinutes()
   ]);
 
   const pageHref = (nextPage: number) => {
@@ -37,7 +38,7 @@ export default async function AdminMiniUsersPage({
           <h1 className="mt-2 text-2xl font-extrabold">管理小程序访问权限</h1>
         </div>
 
-        <MiniAccessSwitch key={String(open)} initial={open} />
+        <MiniAccessSwitch key={String(open)} initial={open} minutes={minutes} />
 
         <p className="text-sm text-susu-muted">个人审批记录按用户保存。允许访问前，请先核对申请人的称呼和留言。</p>
         <form className="flex flex-wrap gap-3 rounded-lg border border-susu-line bg-white p-4 shadow-soft">

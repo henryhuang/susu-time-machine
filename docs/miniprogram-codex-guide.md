@@ -92,7 +92,11 @@ type AccessCheckRequest = {
 type AccessCheckResponse = {
   allowed: boolean;
   permissions: string[];
-  applicationStatus: "not_applied" | "pending" | "approved";
+  accessMode?: "open" | "trial";
+  trialMinutes?: number;
+  remainingMs?: number;
+  trialExpiresAt?: string;
+  applicationStatus?: "not_applied" | "pending" | "approved";
   applicationSubmittedAt: string | null;
   user: {
     id: string;
@@ -116,7 +120,7 @@ type AccessCheckResponse = {
 规则：
 
 - `applicationStatus === "approved"`：允许进入故事页面。
-- `applicationStatus === "pending"`：展示“申请已提交，等待审核”，不要重复显示申请按钮。
+- `!allowed && applicationStatus === "pending"`：展示“申请已提交，等待审核”，不要重复显示申请按钮。
 - `applicationStatus === "not_applied"`：展示申请入口，用户确认后调用申请接口。
 - 如果用户第一次检查权限，服务端会自动创建一条未申请记录。
 
@@ -337,7 +341,7 @@ checkAccess({ openId });
   -> POST /api/public/wechat/login 换 openId
   -> 调用 POST /api/public/access/check
   -> applicationStatus=not_applied：展示申请访问入口
-  -> applicationStatus=pending：展示等待审核状态
+  -> allowed=false 且 applicationStatus=pending：展示等待审核状态
   -> applicationStatus=approved：请求故事列表第一页
 ```
 
@@ -355,7 +359,7 @@ async function bootstrap() {
       return;
     }
 
-    if (access.applicationStatus === "pending") {
+    if (!access.allowed && access.applicationStatus === "pending") {
       setData({ loading: false, accessState: "pending" });
       return;
     }
@@ -367,7 +371,7 @@ async function bootstrap() {
 }
 ```
 
-权限判断只需要在进入小程序时执行一次。进入后浏览故事列表、详情、分页、刷新等普通操作不需要重复调用权限检查接口。
+页面重新显示或短期访问到期时复查权限，以顶层 allowed 为准。
 
 ## 列表页要求
 
@@ -432,7 +436,7 @@ fetchStoryDetail(id);
 申请访问
 ```
 
-当 `applicationStatus === "pending"` 时展示等待审核状态：
+当未获访问权限且 `applicationStatus === "pending"` 时展示等待审核状态：
 
 ```text
 申请已提交，等待审核
@@ -509,8 +513,8 @@ https://susu-img-wx.cnhalo.com
 3. 小程序进入时先调用 wx.login 获取 code，再调用 POST /api/public/wechat/login 换 openId。
 4. 拿到 openId 后调用一次 POST /api/public/access/check。
 5. 如果 applicationStatus=not_applied，展示申请访问入口，用户点击后调用 POST /api/public/access/apply。
-6. 如果 applicationStatus=pending，展示“申请已提交，等待审核”，不请求故事列表。
-7. 如果 applicationStatus=approved，加载 GET /api/public/stories?page=1&pageSize=10，后续浏览列表、详情、分页、刷新都不要重复调用权限检查接口。
+6. 如果 allowed 为 false 且申请待审核，有 trialMinutes 时展示一次性开启按钮。
+7. 如果 allowed 为 true，加载故事列表。短期访问到期时重新检查权限。
 8. 实现故事列表，展示 coverImage、title、summary、storyDate、tags。
 9. 实现下拉刷新和上拉加载更多。
 10. 点击故事进入详情页，详情页调用 GET /api/public/stories/:id。

@@ -42,6 +42,8 @@ const API_BASE_URL = "http://susu-time-machine.cnhalo.com";
 | 微信登录换 openId | POST | `/api/public/wechat/login` |
 | 检查用户访问权限 | POST | `/api/public/access/check` |
 | 提交访问申请 | POST | `/api/public/access/apply` |
+| 读取本人待审核申请 | POST | `/api/public/access/application` |
+| 开启短期访问 | POST | `/api/public/access/trial` |
 | 获取故事列表 | GET | `/api/public/stories` |
 | 获取故事详情 | GET | `/api/public/stories/:id` |
 
@@ -193,9 +195,9 @@ http://susu-time-machine.cnhalo.com/api/public/access/check
 
 - `allowed === true`：进入故事列表，继续调用 `/api/public/stories`
 - `applicationStatus === "not_applied"`：展示申请访问入口
-- `applicationStatus === "pending"`：展示“申请已提交，等待审核”
+- `!allowed && applicationStatus === "pending"`：展示“申请已提交，等待审核”
 - `applicationStatus === "approved"`：进入故事列表
-- 权限判断只需要在进入小程序时执行一次。进入后浏览列表、详情、分页、刷新等普通操作不需要重复调用权限检查接口。
+- 页面重新显示或短期访问到期时复查权限，以顶层 allowed 为准。
 
 ## 6. 提交访问申请
 
@@ -238,9 +240,20 @@ http://susu-time-machine.cnhalo.com/api/public/access/apply
   "allowed": false,
   "permissions": [],
   "applicationStatus": "pending",
+  "trialMinutes": 60,
   "applicationSubmittedAt": "2026-04-21T08:00:00.000Z"
 }
 ```
+
+### 补充申请信息
+
+点击「补充申请信息」后，用新的微信登录 code 请求 `POST /api/public/access/application`，请求体为 `{ "code": "..." }`。服务端仅返回当前账号的待审核申请 `application`，包含 `nickname` 和 `applicationMessage`。无待审核记录时返回 `{ "application": null }`，此时应刷新权限。提交修改时传空字符串可清除原留言，省略字段则保留原留言。
+
+### 一次性短期访问
+
+待审核且返回 `trialMinutes` 时展示「开启短期访问」。用户点击后重新调用微信登录，将新的 `{ "code": "..." }` 提交到 `POST /api/public/access/trial`。每个 OpenID 限一次，后台可配置 1 至 1440 分钟，默认 60 分钟。
+
+开启后 `applicationStatus` 仍为 pending，顶层 `allowed` 为 true，`accessMode` 为 trial。按 `remainingMs` 安排到期复查。返回 `trialExpiresAt` 且未获访问权限时，显示已结束。重复申请和重复开启均不续期。
 
 ## 7. 获取故事列表
 
@@ -562,7 +575,11 @@ export function checkAccess(profile: {
   return request<{
     allowed: boolean;
     permissions: string[];
-    applicationStatus: "not_applied" | "pending" | "approved";
+    accessMode?: "open" | "trial";
+    trialMinutes?: number;
+    remainingMs?: number;
+    trialExpiresAt?: string;
+    applicationStatus?: "not_applied" | "pending" | "approved";
     applicationSubmittedAt: string | null;
     user: {
       id: string;
@@ -588,7 +605,11 @@ export function applyAccess(profile: {
   return request<{
     allowed: boolean;
     permissions: string[];
-    applicationStatus: "not_applied" | "pending" | "approved";
+    accessMode?: "open" | "trial";
+    trialMinutes?: number;
+    remainingMs?: number;
+    trialExpiresAt?: string;
+    applicationStatus?: "not_applied" | "pending" | "approved";
     applicationSubmittedAt: string | null;
   }>({
     url: "/api/public/access/apply",
@@ -692,8 +713,8 @@ type State = {
 1. 小程序进入时，先调用 wx.login 获取 code，再调用 POST /api/public/wechat/login 换 openId。
 2. 拿到 openId 后，再调用一次 POST /api/public/access/check。
 3. 如果 applicationStatus 为 not_applied，展示申请访问入口，用户点击后调用 POST /api/public/access/apply。
-4. 如果 applicationStatus 为 pending，展示“申请已提交，等待审核”，不进入故事列表。
-5. 如果 applicationStatus 为 approved，实现成长故事列表页，调用 GET /api/public/stories?page=1&pageSize=10；后续浏览列表、详情、分页、刷新都不要重复调用权限检查接口。
+4. 如果 allowed 为 false 且申请待审核，有 trialMinutes 时展示一次性开启按钮。
+5. 如果 allowed 为 true，加载故事列表。短期访问到期时重新检查权限。
 6. 支持下拉刷新和上拉加载更多。
 7. 列表卡片展示 coverImage、title、summary、storyDate、location、tags。
 8. 点击故事进入详情页。
