@@ -1,8 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
 import { miniProgramUserInputSchema } from "@/lib/validators";
 import { requireAdmin } from "@/server/auth";
-import { serializeMiniProgramUser, updateMiniProgramUser } from "@/server/mini-users";
+import { deleteMiniProgramUser, serializeMiniProgramUser, updateMiniProgramUser } from "@/server/mini-users";
 
 export async function PUT(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   await requireAdmin();
@@ -25,7 +24,7 @@ export async function DELETE(_request: NextRequest, { params }: { params: Promis
   await requireAdmin();
   const { id } = await params;
   try {
-    await prisma.miniProgramUser.delete({ where: { id } });
+    await deleteMiniProgramUser(id);
     return NextResponse.json({ ok: true });
   } catch {
     return NextResponse.json({ message: "用户不存在或删除失败" }, { status: 404 });

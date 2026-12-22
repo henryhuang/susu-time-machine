@@ -138,32 +138,39 @@ export async function checkMiniProgramAccess(input: MiniProgramAccessCheckInput,
   return accessResponse(user, familyToken);
 }
 
-export async function applyMiniProgramAccess(input: MiniProgramAccessApplyInput) {
-  const now = new Date();
-  const existing = await prisma.miniProgramUser.findFirst({
-    where: { OR: identityWhere(input) }
+async function clearTemporaryAccess(tx: Prisma.TransactionClient, openId: string) {
+  await tx.siteConfig.deleteMany({
+    where: { key: { in: [storyTrialKey(openId), familyGrantKey(openId)] } }
   });
+}
 
-  const user = existing
-    ? await prisma.miniProgramUser.update({
-        where: { id: existing.id },
-        data: {
-          ...applicationProfileData(input),
-          applicationSubmittedAt: existing.applicationSubmittedAt ?? now,
-          lastCheckedAt: now,
-          lastAllowedAt: existing.allowed ? now : existing.lastAllowedAt
-        }
-      })
-    : await prisma.miniProgramUser.create({
-        data: {
-          ...applicationProfileData(input),
-          source: "mini-program",
-          allowed: false,
-          applicationSubmittedAt: now,
-          lastCheckedAt: now
-        }
-      });
+export async function deleteMiniProgramUser(id: string) {
+  await prisma.$transaction(async tx => {
+    const user = await tx.miniProgramUser.delete({ where: { id }, select: { openId: true } });
+    if (user.openId) await clearTemporaryAccess(tx, user.openId);
+  });
+}
 
+export async function applyMiniProgramAccess(input: MiniProgramAccessApplyInput) {
+  const user = await prisma.$transaction(async tx => {
+    const now = new Date();
+    const existing = await tx.miniProgramUser.findFirst({ where: { OR: identityWhere(input) } });
+    const data = {
+      ...applicationProfileData(input),
+      applicationSubmittedAt: existing?.applicationSubmittedAt ?? now,
+      lastCheckedAt: now
+    };
+    const applicant = existing
+      ? await tx.miniProgramUser.update({
+          where: { id: existing.id },
+          data: { ...data, lastAllowedAt: existing.allowed ? now : existing.lastAllowedAt }
+        })
+      : await tx.miniProgramUser.create({ data: { ...data, source: "mini-program", allowed: false } });
+
+    // A previous version could leave grants behind when the admin deleted a user.
+    if (!existing?.applicationSubmittedAt && applicant.openId) await clearTemporaryAccess(tx, applicant.openId);
+    return applicant;
+  });
   return accessResponse(user);
 }
 

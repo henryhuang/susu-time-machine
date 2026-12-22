@@ -69,10 +69,13 @@ test("亲友口令默认关闭、可重复使用、仅限本人且不影响审�
   assert.equal((await status(first.token)).allowed, false);
   await applyMiniProgramAccess({ openId, nickname: "亲友" });
   const key = familyGrantKey(openId);
+  assert.equal(await db.siteConfig.findUnique({ where: { key } }), null);
+  assert.equal((await status(first.token)).allowed, false);
+  const reissued = await (await redeem(password)).json();
   const value = JSON.parse((await db.siteConfig.findUnique({ where: { key } })).value);
   value.expiresAt = new Date(0).toISOString();
   await db.siteConfig.update({ where: { key }, data: { value: JSON.stringify(value) } });
-  assert.equal((await status(first.token)).allowed, false);
+  assert.equal((await status(reissued.token)).allowed, false);
   await applyMiniProgramAccess({ openId, nickname: "亲友" });
   const second = await (await redeem(password)).json();
   assert.equal((await status(second.token)).accessMode, "family");

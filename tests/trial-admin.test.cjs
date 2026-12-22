@@ -57,4 +57,24 @@ test("管理员可查看、延长和重置单个待审核用户的短期访问",
   assert.equal(fresh.allowed, true);
   await db.miniProgramUser.update({ where: { id }, data: { allowed: true } });
   assert.equal((await change({ ...extend, expiresAt: fresh.trialExpiresAt })).status, 409);
+
+  const { DELETE } = require("../src/app/api/admin/mini-users/[id]/route.ts");
+  const { applyMiniProgramAccess } = require("../src/server/mini-users.ts");
+  const { familyGrantKey } = require("../src/server/family-pass.ts");
+  const other = "unrelated";
+  const keys = [storyTrialKey(openId), familyGrantKey(openId)];
+  await db.siteConfig.create({ data: { key: familyGrantKey(openId), value: "{}" } });
+  await db.siteConfig.create({ data: { key: storyTrialKey(other), value: renewed } });
+  const response = await DELETE(new Request("http://localhost", { method: "DELETE" }), { params: Promise.resolve({ id }) });
+  assert.equal(response.status, 200);
+  assert.equal(await db.miniProgramUser.count({ where: { id } }), 0);
+  assert.equal(await db.siteConfig.count({ where: { key: { in: keys } } }), 0);
+  assert.equal(await db.siteConfig.count({ where: { key: storyTrialKey(other) } }), 1);
+  assert.equal((await checkMiniProgramAccess({ openId })).applicationStatus, "not_applied");
+  assert.equal((await applyMiniProgramAccess({ openId, nickname: "再次申请" })).trialMinutes, 60);
+  const again = await startStoryTrial(openId);
+  assert.equal((await applyMiniProgramAccess({ openId, nickname: "补充资料" })).trialExpiresAt, again.trialExpiresAt);
+  const legacy = await applyMiniProgramAccess({ openId: other, nickname: "旧记录" });
+  assert.equal(legacy.allowed, false);
+  assert.equal(legacy.trialMinutes, 60);
 });

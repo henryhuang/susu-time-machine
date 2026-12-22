@@ -33,7 +33,7 @@ export async function setStoryTrialMinutes(minutes: number) {
   });
 }
 
-// One permanent key per account, even if the application is later deleted.
+// One trial per account until an admin resets it or deletes the application.
 export function storyTrialKey(openId: string) {
   return "mini_story_trial_v1:" + createHash("sha256").update(openId).digest("hex");
 }

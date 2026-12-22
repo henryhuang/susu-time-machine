@@ -115,7 +115,7 @@ export function MiniUserManager({ users, defaultMinutes }: { users: MiniProgramU
 
   async function removeUser(user: MiniProgramUser) {
     const label = user.nickname || user.openId || user.unionId || "这个用户";
-    if (!window.confirm(`确认删除「${label}」吗？`)) return;
+    if (!window.confirm(`确认删除「${label}」及其申请信息吗？短期访问和亲友授权将一并清除，重新申请后可再次无密码访问一次。`)) return;
     setBusyId(user.id);
     const response = await fetch(`/api/admin/mini-users/${user.id}`, { method: "DELETE" });
     setBusyId(null);
