@@ -59,7 +59,7 @@ export default async function AdminMiniUsersPage({
           </Link>
         </form>
 
-        <MiniUserManager users={users.items} />
+        <MiniUserManager users={users.items} defaultMinutes={minutes} />
 
         <div className="flex justify-center gap-3">
           {page > 1 ? <ButtonLink href={pageHref(page - 1)}>上一页</ButtonLink> : null}

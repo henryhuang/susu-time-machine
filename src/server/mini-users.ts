@@ -189,8 +189,17 @@ export async function listMiniProgramUsers(options?: {
     prisma.miniProgramUser.count({ where })
   ]);
 
+  const keys = items.flatMap(user => user.openId ? [storyTrialKey(user.openId)] : []);
+  const trials = await prisma.siteConfig.findMany({
+    where: { key: { in: keys } }, select: { key: true, value: true }
+  });
+  const deadlines = new Map(trials.map(trial => [trial.key, trial.value]));
+
   return {
-    items: items.map(serializeMiniProgramUser),
+    items: items.map(user => ({
+      ...serializeMiniProgramUser(user),
+      trialExpiresAt: user.openId ? deadlines.get(storyTrialKey(user.openId)) ?? null : null
+    })),
     page,
     pageSize,
     total,

@@ -2,7 +2,7 @@
 
 import { Check, Clock, Pencil, Plus, Save, Trash2, X } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/field";
 
@@ -19,6 +19,7 @@ type MiniProgramUser = {
   lastCheckedAt: string | null;
   applicationSubmittedAt: string | null;
   applicationMessage: string | null;
+  trialExpiresAt: string | null;
   createdAt: string;
   updatedAt: string;
 };
@@ -43,7 +44,7 @@ const emptyForm: FormState = {
   allowed: true
 };
 
-export function MiniUserManager({ users }: { users: MiniProgramUser[] }) {
+export function MiniUserManager({ users, defaultMinutes }: { users: MiniProgramUser[]; defaultMinutes: number }) {
   const router = useRouter();
   const [creating, setCreating] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -274,6 +275,9 @@ export function MiniUserManager({ users }: { users: MiniProgramUser[] }) {
                     </>
                   )}
                 </div>
+                {!editing && (user.trialExpiresAt || (applicationStatus === "pending" && user.openId)) && (
+                  <TrialControls key={user.openId} user={user} defaultMinutes={defaultMinutes} />
+                )}
               </article>
             );
           })}
@@ -356,5 +360,85 @@ function AvatarPreview({
       className={`${className} flex-none rounded-lg border border-susu-line bg-peach-50 object-cover`}
       referrerPolicy="no-referrer"
     />
+  );
+}
+
+const beijingTime = new Intl.DateTimeFormat("zh-CN", {
+  timeZone: "Asia/Shanghai", year: "numeric", month: "2-digit", day: "2-digit",
+  hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23"
+});
+
+function TrialControls({ user, defaultMinutes }: { user: MiniProgramUser; defaultMinutes: number }) {
+  const router = useRouter();
+  const [saving, setSaving] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [expired, setExpired] = useState<boolean | null>(null);
+  const expiresAt = user.trialExpiresAt;
+  const canEdit = !user.allowed && !!user.applicationSubmittedAt && !!expiresAt;
+
+  useEffect(() => {
+    if (!expiresAt) return;
+    const deadline = Date.parse(expiresAt);
+    let timer: ReturnType<typeof setTimeout>;
+    function tick() {
+      const left = deadline - Date.now();
+      setExpired(left <= 0);
+      if (left > 0) timer = setTimeout(tick, Math.min(left, 2_147_483_647));
+    }
+    tick();
+    return () => clearTimeout(timer);
+  }, [expiresAt]);
+
+  async function change(minutes?: number) {
+    if (!canEdit || saving) return;
+    const label = user.nickname || user.openId;
+    const prompt = minutes
+      ? `确认给「${label}」延长 ${minutes} 分钟？有效期内从原截止时间累加，已过期则从现在开始。`
+      : `确认重置「${label}」的短期访问？原截止时间将失效，用户下次检查权限时可重新开启一次。`;
+    if (!window.confirm(prompt)) return;
+    setSaving(true);
+    setNotice("");
+    try {
+      const response = await fetch(`/api/admin/mini-users/${user.id}/trial`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(minutes ? { action: "extend", expiresAt, minutes } : { action: "reset", expiresAt })
+      });
+      const data = await response.json();
+      setNotice(response.ok ? (minutes ? "已延长" : "已恢复一次开启机会") : data.message || "操作失败");
+      router.refresh();
+    } catch {
+      setNotice("请刷新页面核对操作结果");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div className="col-span-full flex flex-wrap items-center justify-between gap-3 rounded-lg bg-peach-50 px-3 py-2 text-sm">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <strong>短期访问</strong>
+        {expiresAt ? <>
+          <span>{user.allowed ? "已获长期权限" : expired === null ? "" : expired ? "已过期" : "有效中"}</span>
+          <time dateTime={expiresAt} className="tabular-nums">截止至 {beijingTime.format(new Date(expiresAt))}（北京时间）</time>
+        </> : <span className="text-susu-muted">未开启</span>}
+        <span role="status" className="text-peach-600">{notice}</span>
+      </div>
+      {canEdit && (
+        <form className="flex flex-wrap items-center gap-2" onSubmit={event => {
+          event.preventDefault();
+          void change(Number(new FormData(event.currentTarget).get("minutes")));
+        }}>
+          <label className="flex items-center gap-2">
+            <input key={defaultMinutes} name="minutes" aria-label="延长分钟数" type="number" required
+              min={1} max={1440} step={1} defaultValue={defaultMinutes} disabled={saving}
+              className="h-9 w-20 rounded-md border border-susu-line bg-white px-2" />
+            分钟
+          </label>
+          <Button size="sm" type="submit" disabled={saving}>延长</Button>
+          <Button size="sm" variant="ghost" type="button" disabled={saving} onClick={() => change()}>重置机会</Button>
+        </form>
+      )}
+    </div>
   );
 }
