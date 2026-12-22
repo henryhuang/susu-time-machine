@@ -21,7 +21,7 @@ test("亲友口令默认关闭、可重复使用、仅限本人且不影响审�
     set: (_, value) => { token = { value }; }
   }));
   const admin = await db.admin.create({ data: { username: "admin", passwordHash: "unused" } });
-  const { PUT } = require("../src/app/api/admin/family-pass/route.ts");
+  const { GET, PUT } = require("../src/app/api/admin/family-pass/route.ts");
   const { POST } = require("../src/app/api/public/access/family-pass/route.ts");
   const { POST: check } = require("../src/app/api/public/access/check/route.ts");
   const { familyGrantKey } = require("../src/server/family-pass.ts");
@@ -39,9 +39,16 @@ test("亲友口令默认关闭、可重复使用、仅限本人且不影响审�
   const password = "local-test-only";
   assert.equal((await status()).familyPassEnabled, false);
   assert.equal((await call(PUT, { password })).status, 401);
+  assert.equal((await GET()).status, 401);
   await createSession(admin.id);
+  assert.deepEqual(await (await GET()).json(), { enabled: false, password: null });
   assert.equal((await call(PUT, { password: "short" })).status, 400);
   assert.deepEqual(await (await call(PUT, { password })).json(), { enabled: true });
+  const saved = await GET();
+  assert.match(saved.headers.get("cache-control"), /no-store/);
+  assert.deepEqual(await saved.json(), { enabled: true, password });
+  assert.ok(!(await db.siteConfig.findMany()).some(row => row.value.includes(password)));
+  assert.ok(!JSON.stringify(await status()).includes(password));
   assert.equal((await status()).familyPassEnabled, true);
   await setStoryTrialMinutes(17);
   assert.equal((await redeem("incorrect")).status, 403);
@@ -68,6 +75,10 @@ test("亲友口令默认关闭、可重复使用、仅限本人且不影响审�
   assert.equal((await status(second.token)).allowed, false);
   for (let i = 0; i < 5; i++) assert.equal((await redeem(password)).status, 403);
   assert.equal((await redeem(password)).status, 429);
+  assert.deepEqual(await (await GET()).json(), { enabled: true, password: "second-test-only" });
+  await db.siteConfig.delete({ where: { key: "mini_story_family_display" } });
+  assert.deepEqual(await (await GET()).json(), { enabled: true, password: null });
   await call(PUT, { password: null });
+  assert.deepEqual(await (await GET()).json(), { enabled: false, password: null });
   assert.equal((await status()).familyPassEnabled, false);
 });

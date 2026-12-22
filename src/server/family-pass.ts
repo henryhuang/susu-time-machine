@@ -1,9 +1,11 @@
 import bcrypt from "bcryptjs";
-import { createHash, randomBytes } from "node:crypto";
+import { CompactEncrypt, compactDecrypt } from "jose";
+import { createHash, hkdfSync, randomBytes } from "node:crypto";
 import { prisma } from "@/lib/prisma";
 import { storyTrialMinutes } from "@/server/mini-access";
 
 const key = "mini_story_family_password";
+const displayKey = "mini_story_family_display";
 const prefix = "mini_story_family_grant:";
 const digest = (value: string) => createHash("sha256").update(value).digest("hex");
 export const familyGrantKey = (openId: string) => prefix + digest(openId);
@@ -17,9 +19,38 @@ export async function familyPassEnabled() {
   return Boolean(await passwordHash());
 }
 
+function displaySecret() {
+  const secret = process.env.AUTH_SECRET;
+  if (!secret || secret.length < 32) throw new Error("Missing server secret");
+  return new Uint8Array(hkdfSync("sha256", secret, "susu-mini", displayKey, 32));
+}
+
+// Only called from the authenticated admin endpoint. Older hashes cannot be displayed.
+export async function readFamilyPass() {
+  const settings = await prisma.siteConfig.findMany({
+    where: { key: { in: [key, displayKey] } }, select: { key: true, value: true }
+  });
+  const enabled = !!settings.find(item => item.key === key)?.value;
+  const encrypted = settings.find(item => item.key === displayKey)?.value;
+  if (!enabled || !encrypted) return { enabled, password: null };
+  try {
+    const { plaintext } = await compactDecrypt(encrypted, displaySecret(), {
+      keyManagementAlgorithms: ["dir"], contentEncryptionAlgorithms: ["A256GCM"]
+    });
+    return { enabled, password: new TextDecoder().decode(plaintext) };
+  } catch {
+    return { enabled, password: null };
+  }
+}
+
 export async function setFamilyPass(password: string | null) {
   const value = password ? await bcrypt.hash(password, 12) : "";
+  const encrypted = password ? await new CompactEncrypt(new TextEncoder().encode(password))
+    .setProtectedHeader({ alg: "dir", enc: "A256GCM" }).encrypt(displaySecret()) : "";
   await prisma.$transaction([
+    prisma.siteConfig.upsert({
+      where: { key: displayKey }, create: { key: displayKey, value: encrypted }, update: { value: encrypted }
+    }),
     prisma.siteConfig.upsert({ where: { key }, create: { key, value }, update: { value } }),
     prisma.siteConfig.deleteMany({ where: { key: { startsWith: prefix } } })
   ]);
