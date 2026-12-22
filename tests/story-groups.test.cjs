@@ -17,14 +17,15 @@ test('旧故事保留原有顺序，独立封面不占用第一张配图的位�
   assert.deepEqual(gallery.photos, [3, 1, 2].map(id => photo(id).imageUrl))
 })
 
-test('按分组顺序预览，组内保序，封面在预览中只出现一次', () => {
+test('分组在前，未分组在末尾，组内保序，封面在预览中只出现一次', () => {
   const images = [photo(1, 'home'), photo(2, 'park'), photo(3, null), photo(4, 'park')]
   const parsed = storyInputSchema.parse({ ...story, images, groups: [park, { id: 'home' }], coverImage: images[1].imageUrl })
   const gallery = storyGallery(parsed)
-  assert.deepEqual(gallery.sections[1].group, park)
-  assert.deepEqual(gallery.sections.map(s => s.indexes), [[0], [1, 2], [3]])
-  assert.deepEqual(gallery.photos, [3, 2, 4, 1].map(id => photo(id).imageUrl))
-  assert.equal(gallery.heroIndex, 1)
+  assert.deepEqual(gallery.sections[0].group, park)
+  assert.deepEqual(gallery.sections.map(s => s.indexes), [[0, 1], [2], [3]])
+  assert.equal(gallery.sections[2].group, null)
+  assert.deepEqual(gallery.photos, [2, 4, 1, 3].map(id => photo(id).imageUrl))
+  assert.equal(gallery.heroIndex, 0)
 })
 
 test('拒绝重复分组、无效日期和不存在的分组引用', () => {

@@ -14,7 +14,7 @@ export function storyGallery(story: Pick<StoryDTO, "images" | "groups" | "coverI
 
   // A separate cover leads the preview. A grouped cover keeps its place in the group.
   const photos = cover && !story.images.some(image => image.imageUrl.trim() === cover) ? [cover] : [];
-  const sections = [null, ...story.groups].map(group => {
+  const sections = [...story.groups, null].map(group => {
     const urls = byGroup.get(group?.id ?? "") ?? [];
     const start = photos.length;
     photos.push(...urls);
